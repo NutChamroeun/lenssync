@@ -1,6 +1,6 @@
-# LensSync Direct 1.2
+# LensSync Direct 1.3
 
-Use the Windows 11 x64 installer and the LensSync phone companion together. Earlier desktop builds ask for a web address. Version 1.2 opens the bundled studio automatically. The optional web project is separate and its QR codes cannot be used in the direct app.
+Use the Windows 11 x64 installer and the LensSync phone companion together. Earlier desktop builds ask for a web address. Version 1.3 opens the bundled studio automatically. The optional web project is separate and its QR codes cannot be used in the direct app.
 
 ## Connect
 
@@ -9,6 +9,20 @@ Use the Windows 11 x64 installer and the LensSync phone companion together. Earl
 3. Open the installed LensSync phone app and tap **Scan QR Code**. Grant camera permission and, on iPhone, Local Network access. Only scan your own computer. Select the lens, microphone and preferred quality. Tap **Start Camera**.
 4. Keep the app visible. Use the phone controls to pause, mute, switch lenses or toggle a supported flashlight. Tap **Stop sharing** to disconnect. A fresh scan is required after disconnection. Camera settings are requests and actual frame rates and resolutions vary.
 5. On the computer choose **Start virtual camera** and select **LensSync Virtual Camera** in a compatible 64-bit DirectShow application. The Windows output is 720p at up to 30 fps. Recording and snapshots stay on the computer. The optional **Route microphone** button needs a separate signed virtual cable. Select its playback endpoint here and its recording endpoint in the meeting app.
+
+## Scan from the PC instead
+
+In the LensSync 1.3 phone app choose **Show my QR code**. On the computer choose **Scan phone QR** and allow access to a physical webcam. Hold the phone screen facing the PC webcam. Check the computer address on your phone and tap **Start Camera**. If you have no PC webcam, scan the large PC code with the phone instead.
+
+The phone's code contains a temporary secret and local address. The PC sends an authenticated response containing its local address and certificate fingerprint over UDP 47330. The phone checks the response and waits for consent before connecting. The code expires after two minutes. If a response fails to arrive, use the opposite scan direction.
+
+## Windows controls
+
+- **Settings** saves zoom, framing, brightness, contrast, rotation, virtual output frame limit and the PC scanning camera. Click **Find PC cameras for scanning** to list webcams. Choose a physical camera rather than LensSync Virtual Camera for scanning.
+- **Fit** preserves the whole image. **Fill** crops the edges to remove bars. The output limit is 15 or 30 fps. Effects apply to the preview and virtual-camera feed. Recordings use the original stream.
+- **Start virtual camera** enables the Windows feed. In Zoom Workplace use Settings → Video. In Google Meet use Settings → Video → Camera. In OBS Studio add a Video Capture Device. Choose **LensSync Virtual Camera**. Restart the consuming app after installing if necessary. App and organization policies can restrict camera enumeration.
+- **Hide preview** and minimizing to the system tray keep sharing active. Use **Disconnect** or **Stop sharing** to end the session. Local recordings are available under **Library**. Export any recordings from an older web installation separately before retiring it.
+- Audio is optional. Use the PC microphone for the simplest setup. To send the phone microphone to another application, enable **Share microphone** on the phone before starting, then follow [audio routing](VIRTUAL_MICROPHONE_GUIDE.md).
 
 ## Installation limits
 

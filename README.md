@@ -1,6 +1,6 @@
 # LensSync
 
-**[Direct Wi-Fi setup for Windows and native phones](docs/DIRECT.md)** · Version 1.2 bundles the studio locally. The web hosting instructions below are optional.
+**[Direct Wi-Fi setup for Windows and native phones](docs/DIRECT.md)** · Version 1.3 bundles the studio locally. The web hosting instructions below are optional.
 
 **Your phone. Your webcam. Anywhere.**
 

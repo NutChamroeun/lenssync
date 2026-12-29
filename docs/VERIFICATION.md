@@ -1,5 +1,13 @@
 # Preview verification
 
+## Direct Wi-Fi 1.3
+
+The [Windows build](https://github.com/NutChamroeun/lenssync/actions/runs/52489252326) passed installation and removal, local TLS tests, phone invite validation, enumeration of 46 media types and two synthetic frames through DirectShow. FFmpeg captured three matching synthetic frames from LensSync Virtual Camera. Installer SHA-256 is `efba8dba3c7225f2106ae0de0537f3acba03c01be4188ed6dcb1e5f87a154a6d`.
+
+Both [phone builds](https://github.com/NutChamroeun/lenssync/actions/runs/52488835281) compiled. Android APK v2 signing was verified with apksig. APK SHA-256 is `2165fbb850fc442c700ab769dbf94bb98a6aed0afd5183d0b4c7bf52fe675915`. The iOS archive is unsigned.
+
+All 12 Playwright tests passed on Linux. The PC scan and phone media tests use simulated devices. They include settings persistence, rejection of arbitrary QR links, scanner release, direct TLS and WebRTC connectivity. Physical hardware, live meeting clients and the assembled phone-to-Windows path are unverified.
+
 ## Direct Wi-Fi 1.2
 
 The [Windows 1.2 build](https://github.com/NutChamroeun/lenssync/actions/runs/52488040136) passed the TLS handshake tests and packaged the local studio. Installation, 46 DirectShow formats, both synthetic grayscale frames and removal passed on the hosted Windows runner. The SHA-256 of this installer is `787e4cdbc2dff08c605bc1bf80efdc48f3c956e3df754c8e28be6588cfd47f51`. A separate Linux run passed 11 Playwright tests including the local TLS integration with no external web requests, plus five Node tests. That test uses a simulated phone and WebView2 host. Physical-device testing is outstanding.
