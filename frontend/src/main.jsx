@@ -520,7 +520,7 @@ function Studio({
       <section className="recent">
         <div className="row">
           {library ? <h1>Library</h1> : <h2>Recent captures</h2>}
-          <button className="text-button" onClick={() => navigate(library ? '/' : '/library')}>
+          <button className="text-button" onClick={() => navigate(library ? '/studio' : '/library')}>
             {library ? 'Back to studio' : 'View library'}
             <ArrowRight size={16} />
           </button>
@@ -570,6 +570,10 @@ function App() {
     receiver.onOpen = () =>
       receiver.signal({ type: 'studio', name: desktop?.name || 'Studio · ' + location.hostname })
   }
+  useEffect(() => {
+    // Settings saved while a QR is on screen apply to that upcoming call.
+    if (link.current && !link.current.pc) link.current.turn = turn
+  }, [turn])
   function disconnect() {
     link.current?.finish('Create a fresh code to start again.', 'ended')
   }

@@ -20,6 +20,40 @@ if (!$desktop.CloseMainWindow() -or !$desktop.WaitForExit(12000) -or $desktop.Ex
     throw 'Desktop did not exit cleanly'
 }
 Write-Output 'Verified application first-run window and normal close'
+# An isolated runner can exercise a subsequent launch without touching a real
+# account or service. The reserved .invalid host is mapped to installed files.
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    $folder = Join-Path $env:LOCALAPPDATA 'LensSync'
+    $config = Join-Path $folder 'studio.json'
+    if (Test-Path $config) { throw 'Expected an unused runner profile' }
+    $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+    if (Test-Path $runtime) {
+        New-Item -Type Directory $folder -Force | Out-Null
+        @{Site='https://lenssync.invalid'; Server='https://localhost:1'; Name='CI'} |
+            ConvertTo-Json | Out-File $config -Encoding utf8NoBOM -NoClobber
+        try {
+            $studio = Start-Process -FilePath "$root\LensSync.Desktop.exe" -PassThru
+            for ($i = 0; $i -lt 80; $i++) {
+                Start-Sleep -Milliseconds 250
+                $studio.Refresh()
+                if ($studio.HasExited) { throw 'Desktop exited while loading the studio' }
+                if ($studio.MainWindowTitle -eq 'Camera Studio - LensSync Desktop') { break }
+            }
+            if ($studio.MainWindowTitle -ne 'Camera Studio - LensSync Desktop') {
+                throw 'The installed React studio did not report readiness over the WebView2 bridge'
+            }
+            if (!$studio.CloseMainWindow() -or !$studio.WaitForExit(12000) -or $studio.ExitCode -ne 0) {
+                throw 'WebView2 studio did not exit cleanly'
+            }
+            Write-Output 'Verified installed React studio startup and WebView2 host message'
+        } finally {
+            Move-Item -LiteralPath $config -Destination "$env:RUNNER_TEMP\lenssync-ci-$([guid]::NewGuid()).json"
+        }
+    } else {
+        Write-Warning 'This runner has no machine-wide WebView2 runtime. Studio startup unverified.'
+    }
+}
+& "$PSScriptRoot\test-audio.ps1"
 & "$PSScriptRoot\test-source.ps1"
 Invoke-Setup "$root\unins000.exe"
 if ((Test-Path $key) -or (Test-Path $path)) { throw 'Camera registration or binary remained after uninstall' }

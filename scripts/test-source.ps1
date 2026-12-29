@@ -37,15 +37,17 @@ Write-Output "Checking session camera on $($os.Caption) from $installedDll"
 $device = Start-Process -FilePath $probe -ArgumentList '--device',('"{0}"' -f $installedDll) -PassThru -NoNewWindow
 if (!$device.WaitForExit(20000)) { throw 'Camera registration did not finish' }
 if ($device.ExitCode -eq 77) {
+    $denied = $false
     foreach ($root in @('HKLM:', 'HKCU:')) {
         $consent = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam"
         foreach ($key in @($consent, "$consent\NonPackaged")) {
             $value = (Get-ItemProperty -LiteralPath $key -Name Value -ErrorAction SilentlyContinue).Value
+            if ($value -eq 'Deny') { $denied = $true }
             if ($value) { Write-Output "Camera privacy $key = $value" }
         }
     }
     Get-Service -Name FrameServer,FrameServerMonitor -ErrorAction SilentlyContinue | Format-Table Name,Status,StartType
-    if ($os.ProductType -eq 1) { throw 'Windows client denied camera registration' }
+    if ($os.ProductType -eq 1 -or !$denied) { throw 'Unexpected camera registration denial' }
     Write-Warning 'This host cannot start a session camera. Windows client enumeration remains unverified.'
 } elseif ($device.ExitCode -ne 0) {
     throw 'Session camera registration, enumeration or removal failed'

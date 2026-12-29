@@ -10,4 +10,6 @@ LensSync delivers audio through an installed virtual cable. The cable driver cre
 
 The receiver uses an AudioWorklet for 48 kHz mono PCM in 10 ms blocks and NAudio WASAPI shared mode for output. The buffer is bounded. Disconnecting the device does not trigger fallback to physical speakers. Use a dedicated cable as other programs can also send sound into it. Independent audio and video clients may add different delays. Check synchronization with a clap test.
 
+From the source checkout, use PowerShell 7 and run `./scripts/test-audio.ps1 -RequireCable` to check both endpoint registrations. The check is read-only and does not verify that sound reaches a remote listener.
+
 For driver removal use the vendor's signed setup tool. Do not delete system driver files or turn off security features. See [driver signing](DRIVER_SIGNING.md).

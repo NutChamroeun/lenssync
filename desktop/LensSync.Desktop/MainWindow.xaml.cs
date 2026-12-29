@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     private void Live(bool active)
     {
         tray.Text = active ? "LensSync Desktop • LIVE" : "LensSync Desktop";
-        Title = tray.Text;
+        Title = !active && receiver != null ? "Camera Studio - LensSync Desktop" : tray.Text;
     }
 
     private void FullScreen(bool enter)
@@ -145,11 +145,11 @@ public partial class MainWindow : Window
 
     private void CloseStudio()
     {
-        Live(false);
         FullScreen(false);
         current = null;
         receiver?.Dispose();
         receiver = null;
+        Live(false);
         web?.Dispose();
         web = null;
         Browser.Content = null;

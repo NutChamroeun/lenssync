@@ -61,6 +61,7 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
     const reply = (data) => host.dispatchEvent(new MessageEvent('message', { data }))
     host.releaseBuffer = () => {}
     host.postMessage = ({ type, data }) => {
+      if (!['/studio', '/library'].includes(location.pathname)) return
       if (type === 'cameraOn') {
         const event = new Event('sharedbufferreceived')
         const pixels = (window.pixels = new Uint8Array(1280 * 720 * 4))
@@ -137,6 +138,10 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
     max: delays.at(-1),
   })
   expect(delays[45]).toBeLessThan(5000)
+  await page.getByText('View library').click()
+  await expect(page).toHaveURL(/\/library$/)
+  await page.getByText('Back to studio').click()
+  await expect(page).toHaveURL(/\/studio$/)
   await page.getByText('Start virtual camera').click()
   await expect.poll(() => page.evaluate(() => window.framesRead)).toBeGreaterThan(2)
   await page.getByLabel('Virtual audio cable').selectOption('test')
