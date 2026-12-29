@@ -1095,11 +1095,23 @@ input[type='checkbox'] {
   }
 }
 @media (max-width: 440px) {
-  .bar .brand img:last-child {
+  .bar:has(nav) .brand img:last-child {
     display: none;
   }
   .page-title {
     flex-wrap: wrap;
     gap: 8px;
   }
+}
+.remote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.phone:fullscreen {
+  background: var(--bg);
+  overflow: auto;
+  max-width: none;
+  padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
 }

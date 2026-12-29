@@ -164,7 +164,7 @@ function Help() {
   )
 }
 
-function Pairing({ state, reset, disconnect, notify, stream }) {
+function Pairing({ connection, state, reset, disconnect, notify, stream }) {
   const [now, setNow] = useState(Date.now())
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
@@ -237,6 +237,31 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
             Connection <b>WebRTC</b>
           </div>
         </div>
+        {state.controls?.length > 0 && (
+          <div className="remote">
+            {state.controls.map((command) => (
+              <button
+                key={command}
+                className="secondary"
+                onClick={() => {
+                  const channel = connection.current?.channel
+                  if (channel?.readyState === 'open') channel.send('control:' + command)
+                }}
+              >
+                {
+                  {
+                    flip: 'Switch lens',
+                    rotate: 'Rotate',
+                    light: 'Flashlight',
+                    focus: 'Autofocus',
+                    closer: 'Zoom +',
+                    wider: 'Zoom −',
+                  }[command]
+                }
+              </button>
+            ))}
+          </div>
+        )}
         <button className="secondary danger" onClick={disconnect}>
           <Unplug />
           Disconnect
@@ -283,7 +308,15 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
   return (
     <aside className="card pairing">
       <h2>Connect your phone</h2>
-      <p>Scan the QR code with your phone’s camera to get started.</p>
+      <p>Open LensSync on your phone and tap Scan QR Code.</p>
+      <input
+        maxLength={36}
+        aria-label="Computer name"
+        placeholder="Computer name (optional)"
+        onChange={(e) => {
+          if (connection.current) connection.current.displayName = e.target.value.trim()
+        }}
+      />
       <div className="qr">
         <div className="corners" />
         <QRCodeSVG
@@ -324,6 +357,7 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
 }
 
 function Studio({
+  connection,
   settings,
   library,
   navigate,
@@ -387,7 +421,7 @@ function Studio({
                 ref={video}
                 playsInline
                 hidden={!stream || hidden}
-                style={{ transform: mirror ? 'scaleX(-1)' : '' }}
+                style={{ rotate: (state.angle || 0) + 'deg', transform: mirror ? 'scaleX(-1)' : '' }}
               />
               {!stream && (
                 <div className="placeholder">
@@ -439,7 +473,7 @@ function Studio({
               />
             </div>
           </section>
-          <Pairing {...{ state, reset, disconnect, notify, stream }} />
+          <Pairing {...{ connection, state, reset, disconnect, notify, stream }} />
         </div>
         <div className="privacy">
           <ShieldCheck size={17} />
@@ -583,6 +617,7 @@ function App() {
       ) : (
         <Studio
           {...{
+            connection: link,
             settings,
             library,
             navigate,

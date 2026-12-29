@@ -92,6 +92,24 @@ class SignalingTest {
         assertEquals("error", replay.type());
     }
 
+    @Test void manualThrottleSurvivesSocketChurnAndLeavesQrUsable() throws Exception {
+        Device host = new Device("host");
+        String ticket = host.create();
+        for (int i = 0; i < 5; i++) {
+            Device guess = new Device("guess" + i);
+            guess.send("{\"type\":\"manual\",\"code\":\"00000000\"}");
+            assertEquals("error", guess.type());
+        }
+        Device phone = new Device("phone");
+        phone.send(json.writeValueAsString(java.util.Map.of("type", "manual",
+                "code", host.inbox.getFirst().get("code"))));
+        assertEquals("error", phone.type());
+        assertEquals("session", host.type());
+        Device qr = new Device("qr");
+        qr.join(ticket);
+        assertEquals("ready", qr.type());
+    }
+
     @Test void requiresOneTrustedOrigin() {
         assertEquals("https://example.com", WebConfig.validateOrigin("https://example.com/"));
         assertEquals("http://localhost:5173", WebConfig.validateOrigin("http://localhost:5173"));

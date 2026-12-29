@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { clock } from './captures'
 
-export function Telemetry({ stream, link, video, quality, setQuality, side, fps, notify }) {
+export function Telemetry({ stream, link, video, quality, setQuality, side, fps, notify, flip, flipping }) {
   const track = stream.getVideoTracks()[0]
   const caps = track.getCapabilities?.() || {}
   const [paused, pause] = useState(!track.enabled)
+  const [allowed, allow] = useState(false)
   const [angle, rotate] = useState(0)
   const [saving, save] = useState(false)
   const [stats, report] = useState('')
@@ -65,6 +66,48 @@ export function Telemetry({ stream, link, video, quality, setQuality, side, fps,
     }, 1000)
     return () => clearInterval(timer)
   }, [stream])
+  function turn() {
+    const next = (angle + 90) % 360
+    video.current.style.rotate = next + 'deg'
+    rotate(next)
+    if (link.current.channel?.readyState === 'open') link.current.channel.send('rotate:' + next)
+  }
+  useEffect(() => {
+    const peer = link.current
+    const actions = {
+      rotate: turn,
+      flip: () => {
+        if (!flipping && track.enabled) flip()
+      },
+    }
+    if (caps.torch) actions.light = () => apply({ advanced: [{ torch: !track.getSettings().torch }] })
+    if (caps.focusMode?.includes('continuous'))
+      actions.focus = () => apply({ advanced: [{ focusMode: 'continuous' }] })
+    if (caps.zoom) {
+      const zoom = (direction) => {
+        const { min, max, step } = caps.zoom
+        const value = Math.max(min, Math.min(max, track.getSettings().zoom + direction * (step || 0.1)))
+        apply({ advanced: [{ zoom: value }] })
+      }
+      actions.closer = () => zoom(1)
+      actions.wider = () => zoom(-1)
+    }
+    peer.control = (key) => {
+      if (!allowed || peer.done || !Object.hasOwn(actions, key) || Date.now() < (peer.nextControl || 0))
+        return
+      peer.nextControl = Date.now() + 500
+      actions[key]()
+    }
+    peer.announceControls = () => {
+      if (peer.channel?.readyState === 'open')
+        peer.channel.send('controls:' + (allowed ? Object.keys(actions).join(',') : ''))
+    }
+    peer.announceControls()
+    return () => {
+      peer.control = null
+      peer.announceControls = null
+    }
+  }, [allowed, track, angle, flipping, quality, side])
   function apply(options) {
     return track
       .applyConstraints({ ...track.getConstraints(), ...options })
@@ -94,15 +137,25 @@ export function Telemetry({ stream, link, video, quality, setQuality, side, fps,
         >
           {paused ? 'Resume' : 'Pause'} video
         </button>
-        <button
-          className="secondary"
-          onClick={() => {
-            video.current.style.rotate = angle + 90 + 'deg'
-            rotate(angle + 90)
-          }}
-        >
+        <button className="secondary" onClick={turn}>
           Rotate preview
         </button>
+        <button className="secondary" aria-pressed={allowed} onClick={() => allow(!allowed)}>
+          {allowed ? 'Revoke studio controls' : 'Allow studio lens, zoom, rotation and light controls'}
+        </button>
+        {document.fullscreenEnabled && (
+          <button
+            className="secondary"
+            onClick={() =>
+              video.current
+                .closest('main')
+                .requestFullscreen()
+                .catch(() => notify('Fullscreen unavailable'))
+            }
+          >
+            Fullscreen
+          </button>
+        )}
         {caps.focusMode?.includes('continuous') && (
           <button className="secondary" onClick={() => apply({ advanced: [{ focusMode: 'continuous' }] })}>
             Autofocus

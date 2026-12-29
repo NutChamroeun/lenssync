@@ -16,6 +16,21 @@ export default function CameraPage({ ticket, turn, notify }) {
   const [state, setState] = useState({ phase: 'idle' })
   const [side, setSide] = useState('environment')
   const [mic, setMic] = useState(false)
+  const [inputs, setInputs] = useState([])
+  const [input, setInput] = useState('')
+  useEffect(() => {
+    if (!mic || !navigator.mediaDevices?.enumerateDevices) return
+    navigator.mediaDevices
+      .enumerateDevices()
+      .then((list) =>
+        setInputs(
+          list.filter(
+            (device) => device.kind === 'audioinput' && device.deviceId && device.deviceId !== 'default',
+          ),
+        ),
+      )
+      .catch(() => {})
+  }, [mic])
   const [muted, setMuted] = useState(false)
   const [quality, setQuality] = useState(720)
   const [stream, setStream] = useState(null)
@@ -52,7 +67,7 @@ export default function CameraPage({ ticket, turn, notify }) {
     try {
       const media = await navigator.mediaDevices.getUserMedia({
         video: constraints(side, quality, fps),
-        audio: mic,
+        audio: mic && input ? { deviceId: { exact: input } } : mic,
       })
       if (current !== request.current) return media.getTracks().forEach((t) => t.stop())
       setStream(media)
@@ -133,7 +148,7 @@ export default function CameraPage({ ticket, turn, notify }) {
             {state.challenge
               ? 'Confirm ' + state.challenge + ' on your computer'
               : live
-                ? 'Keep this screen open while sharing.'
+                ? 'Connected to ' + (state.studio || 'LensSync Studio')
                 : state.attempt
                   ? 'Waking the server. This can take a minute.'
                   : 'Connecting to your studio…'}
@@ -150,7 +165,7 @@ export default function CameraPage({ ticket, turn, notify }) {
               <SwitchCamera />
             </button>
           </div>
-          <Telemetry {...{ stream, link, video, quality, setQuality, side, fps, notify }} />
+          <Telemetry {...{ stream, link, video, quality, setQuality, side, fps, notify, flip, flipping }} />
         </>
       ) : (
         <section className="card stack">
@@ -163,7 +178,7 @@ export default function CameraPage({ ticket, turn, notify }) {
             <p>Scan a new QR code from the LensSync studio on your computer.</p>
           ) : state.phase === 'idle' ? (
             <>
-              <p>Only start if you scanned your own computer. That device can view and record your stream.</p>
+              <p>Only pair with your own computer. That device can view and record your stream.</p>
               <label>
                 Camera
                 <select value={side} onChange={(e) => setSide(e.target.value)}>
@@ -191,6 +206,19 @@ export default function CameraPage({ ticket, turn, notify }) {
                 Share microphone
                 <input type="checkbox" checked={mic} onChange={(e) => setMic(e.target.checked)} />
               </label>
+              {mic && inputs.length > 0 && (
+                <label>
+                  Microphone
+                  <select value={input} onChange={(e) => setInput(e.target.value)}>
+                    <option value="">System default</option>
+                    {inputs.map((d, i) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label || 'Microphone ' + (i + 1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button className="primary" onClick={start}>
                 <Video />
                 Start camera

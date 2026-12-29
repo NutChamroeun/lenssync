@@ -206,10 +206,23 @@ export class Link {
     }
     const useChannel = (channel) => {
       this.channel = channel
+      const announce = () => {
+        if (this.done || channel.readyState !== 'open') return
+        if (this.camera) this.announceControls?.()
+        else channel.send('studio:' + (this.displayName || 'LensSync Studio'))
+      }
+      channel.onopen = announce
+      announce()
       channel.onmessage = ({ data }) => {
         if (typeof data !== 'string' || data.length > 256) return
         if (!this.camera && /^battery:(100|[0-9]{1,2})$/.test(data))
           this.update({ battery: Number(data.slice(8)) })
+        if (this.camera && /^studio:[^\r\n]{1,36}$/.test(data)) this.update({ studio: data.slice(7) })
+        if (this.camera && data.startsWith('control:')) this.control?.(data.slice(8))
+        if (!this.camera && /^controls:[a-z,]*$/.test(data))
+          this.update({ controls: data.slice(9).split(',').filter(Boolean) })
+        if (!this.camera && /^rotate:(0|90|180|270)$/.test(data))
+          this.update({ angle: Number(data.slice(7)) })
         if (data === 'end') this.finish('The other device ended the session.', 'ended')
       }
     }
