@@ -21,11 +21,13 @@
     timer=setInterval(()=>{
       const v=document.querySelector('.deck video')
       if(!ready||!v?.srcObject?.active||!v.videoWidth||v.readyState<2)return
-      const scale=Math.min(1280/v.videoWidth,720/v.videoHeight)
+      const angle=parseInt(v.style.rotate,10)||0
+      const scale=angle%180 ? Math.min(1280/v.videoHeight,720/v.videoWidth) : Math.min(1280/v.videoWidth,720/v.videoHeight)
       ctx.fillStyle='black'
       ctx.fillRect(0,0,1280,720)
       ctx.save()
       ctx.translate(640,360)
+      ctx.rotate(angle*Math.PI/180)
       ctx.scale(v.style.transform.includes('scaleX(-1)')?-scale:scale,scale)
       ctx.drawImage(v,-v.videoWidth/2,-v.videoHeight/2)
       ctx.restore()
