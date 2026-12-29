@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LensSync.Desktop/LensSync.Desktop.csproj" />
+  <Project Path="LensSync.Tests/LensSync.Tests.csproj" />
+</Solution>

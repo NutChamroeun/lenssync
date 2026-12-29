@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../../branding/desktop/LensSync.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50"/>
+    <Compile Include="../LensSync.Core/Origin.cs"/>
+    <EmbeddedResource Include="../LensSync.WebRTC/output.js" LogicalName="output.js"/>
+    <EmbeddedResource Include="../../native/virtual-microphone/route.js" LogicalName="route.js"/>
+  </ItemGroup>
+</Project>

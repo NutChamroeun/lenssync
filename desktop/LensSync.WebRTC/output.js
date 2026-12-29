@@ -1,0 +1,37 @@
+(()=>{
+  const bridge=window.chrome.webview
+  const canvas=document.createElement('canvas')
+  canvas.width=1280
+  canvas.height=720
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  let pixels,ready=false,timer
+  function stop(){
+    clearInterval(timer)
+    if(pixels)bridge.releaseBuffer(pixels.buffer)
+    pixels=null
+  }
+  bridge.addEventListener('message',e=>{
+    if(e.data==='stop')stop()
+    if(e.data==='next')ready=true
+  })
+  bridge.addEventListener('sharedbufferreceived',e=>{
+    stop()
+    pixels=new Uint8Array(e.getBuffer())
+    ready=true
+    timer=setInterval(()=>{
+      const v=document.querySelector('.deck video')
+      if(!ready||!v?.srcObject?.active||!v.videoWidth||v.readyState<2)return
+      const scale=Math.min(1280/v.videoWidth,720/v.videoHeight)
+      ctx.fillStyle='black'
+      ctx.fillRect(0,0,1280,720)
+      ctx.save()
+      ctx.translate(640,360)
+      ctx.scale(v.style.transform.includes('scaleX(-1)')?-scale:scale,scale)
+      ctx.drawImage(v,-v.videoWidth/2,-v.videoHeight/2)
+      ctx.restore()
+      pixels.set(ctx.getImageData(0,0,1280,720).data)
+      ready=false
+      bridge.postMessage('frame')
+    },33)
+  })
+})()

@@ -10,3 +10,7 @@ target/
 *.log
 test-results/
 playwright-report/
+
+**/bin/
+**/obj/
+/out/
