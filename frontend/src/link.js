@@ -1,3 +1,4 @@
+import { measure, adapt } from './media.js'
 import { delayFor, endpoints, iceServers } from './config.js'
 
 const expired = 'This link expired or has already been used. Scan a fresh code from the studio.'
@@ -27,7 +28,11 @@ export class Link {
     this.update({ phase: this.token ? 'reconnecting' : 'starting', attempt: this.attempt })
     let urls
     try {
-      urls = endpoints(location.origin, import.meta.env.VITE_API_URL, import.meta.env.VITE_WS_URL)
+      urls = endpoints(
+        location.origin,
+        window.lensSync?.server || import.meta.env.VITE_API_URL,
+        window.lensSync ? '' : import.meta.env.VITE_WS_URL,
+      )
     } catch (error) {
       return this.finish(error.message)
     }
@@ -89,6 +94,18 @@ export class Link {
 
   async receive(data) {
     switch (data.type) {
+      case 'pending':
+        this.update({ match: data.match })
+        return
+      case 'dismissed':
+        this.update({ match: null })
+        return
+      case 'reserved':
+        clearTimeout(this.handshake)
+        this.connecting = false
+        this.attempt = 0
+        this.update({ phase: 'reserved', ticket: null, match: null })
+        return
       case 'session':
       case 'bound':
         clearTimeout(this.handshake)
@@ -97,7 +114,13 @@ export class Link {
         this.token = data.token
         this.stun = data.stun
         if (data.ticket) {
-          this.update({ phase: 'waiting', ticket: data.ticket, until: Date.now() + data.ttl })
+          this.update({
+            phase: 'waiting',
+            code: data.code,
+            match: null,
+            ticket: data.ticket,
+            until: Date.now() + data.ttl,
+          })
         } else {
           this.update({ phase: 'connecting', ticket: null })
           this.watch(30000)
@@ -149,12 +172,41 @@ export class Link {
     }
   }
 
+  signal(value) {
+    if (this.channel?.readyState === 'open') this.channel.send(JSON.stringify(value))
+  }
+
+  async monitor() {
+    if (this.done || this.measuring || this.pc.connectionState !== 'connected') return
+    this.measuring = true
+    try {
+      const stats = await measure(this.pc, this.camera)
+      if (this.done) return
+      this.update({ stats })
+      if (this.camera) await adapt(this.pc, stats.quality, this.low)
+    } catch {
+      /* Codec and stats support varies by browser. */
+    } finally {
+      this.measuring = false
+    }
+  }
+
   openPeer() {
     const pc = (this.pc = new RTCPeerConnection({ iceServers: iceServers(this.stun, this.turn) }))
+    this.metrics = setInterval(() => this.monitor(), 1000)
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) this.send({ type: 'candidate', candidate })
     }
-    pc.ontrack = (event) => this.onStream?.(event.streams[0])
+    pc.ontrack = (event) => {
+      if ('jitterBufferTarget' in event.receiver) {
+        try {
+          event.receiver.jitterBufferTarget = 40
+        } catch {
+          /* browser controlled */
+        }
+      }
+      this.onStream?.(event.streams[0])
+    }
     pc.onconnectionstatechange = () => {
       if (this.done) return
       if (pc.connectionState === 'connected') {
@@ -170,7 +222,18 @@ export class Link {
     }
     const useChannel = (channel) => {
       this.channel = channel
+      channel.onopen = () => this.onOpen?.()
+      if (channel.readyState === 'open') this.onOpen?.()
       channel.onmessage = ({ data }) => {
+        if (typeof data !== 'string' || data.length > 2048) return
+        if (data !== 'end') {
+          try {
+            this.onData?.(JSON.parse(data))
+          } catch {
+            /* ignore malformed telemetry */
+          }
+          return
+        }
         if (data === 'end') this.finish('The other device ended the session.', 'ended')
       }
     }
@@ -252,6 +315,7 @@ export class Link {
   close() {
     if (this.done) return
     this.done = true
+    clearInterval(this.metrics)
     clearTimeout(this.handshake)
     clearTimeout(this.watchdog)
     clearTimeout(this.retryTimer)

@@ -23,7 +23,7 @@ public class LensSyncApplication {
     }
 
     // Only browser routes use the SPA fallback. Missing assets and APIs keep their 404s.
-    @GetMapping({"/camera", "/camera/", "/library", "/library/"})
+    @GetMapping({"/studio", "/camera", "/camera/", "/library", "/library/"})
     String app() {
         return "forward:/index.html";
     }

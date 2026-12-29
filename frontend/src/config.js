@@ -38,3 +38,21 @@ export function iceServers(stun, turn) {
   }
   return servers
 }
+
+// Match the literal QR format. Never follow, resolve or fetch a scanned URL.
+export function pairingTicket(raw, origin) {
+  const { protocol, hostname } = new URL(origin)
+  if (protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return null
+  const prefix = origin + '/camera#'
+  if (typeof raw !== 'string' || !raw.startsWith(prefix)) return null
+  const secret = raw.slice(prefix.length)
+  return /^[\w-]{43}$/.test(secret) ? secret : null
+}
+
+export function phoneHome(path, ua, coarse) {
+  return (
+    path === '/camera' ||
+    path === '/camera/' ||
+    (path === '/' && (/Android|iPhone|iPod|iPad|Mobile/i.test(ua) || coarse))
+  )
+}

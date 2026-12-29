@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowRight,
+  Eye,
+  EyeOff,
+  RotateCw,
   Camera,
   Check,
   CircleHelp,
@@ -29,8 +32,11 @@ import '@fontsource-variable/inter'
 import { Link } from './link.js'
 import { iceServers } from './config.js'
 import { clock, Library, Photo, useCaptures } from './captures.jsx'
-import CameraPage from './phone.jsx'
+import Connect from './connect.jsx'
+import { pairingTicket, phoneHome } from './config.js'
 import './style.css'
+import './mobile.css'
+import { cameraInfo, desktop, Outputs, post, RemoteControls } from './desktop.jsx'
 
 function preferredTheme() {
   try {
@@ -42,12 +48,20 @@ function preferredTheme() {
   return matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-const phone = location.pathname.replace(/\/$/, '') === '/camera'
-// Link secrets never go into request URLs, web storage, logs or routing state.
-const ticket = phone ? location.hash.slice(1) : ''
+const phone =
+  !desktop &&
+  phoneHome(
+    location.pathname,
+    navigator.userAgent,
+    matchMedia('(pointer: coarse) and (max-width: 1024px)').matches,
+  )
+const ticket = phone ? pairingTicket(location.href, location.origin) : null
 if (phone) {
-  history.replaceState(null, '', '/camera')
+  if (location.hash || location.search) history.replaceState(null, '', '/camera')
   document.title = 'Phone camera — LensSync'
+}
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.chrome?.webview) {
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
 }
 
 function Button({ icon: Icon, title, ...props }) {
@@ -100,6 +114,14 @@ function Settings({ turn, setTurn, close, active }) {
   }
   return (
     <form className="stack" onSubmit={save} autoComplete="off">
+      {desktop && (
+        <>
+          <button type="button" className="secondary" onClick={() => post('configure')}>
+            Server and startup settings
+          </button>
+          <small>Changing servers ends the current session.</small>
+        </>
+      )}
       <p>
         LensSync tries a direct connection first. For restricted networks, enter an authenticated TURN
         relay you trust on each device. Relays can incur bandwidth charges.
@@ -140,24 +162,32 @@ function Help() {
       </p>
       <b>2. Scan with your phone</b>
       <p>
-        Use your phone’s camera or send the private link to yourself. Only open links from your own
-        studio. Choose your camera, then tap Start camera and allow access.
+        Open the same site on your phone and tap Scan QR Code. You can also enter the temporary code and
+        approve matching digits on the computer. Only open links from your own studio. Choose your
+        camera, then tap Start camera and allow access.
       </p>
       <b>3. Keep the phone page open</b>
       <p>
-        View the stream here. Use the snapshot or record button to save to this browser. Download
-        important files before clearing site data.
+        Keep the screen unlocked. Switching apps or locking your phone may stop streaming. Use the
+        snapshot or record button to save to this browser. Download important files before clearing site
+        data.
+      </p>
+      <b>Install on your phone</b>
+      <p>
+        In Android Chrome, open the menu and choose Install app or Add to Home screen. In iPhone Safari,
+        tap Share, then Add to Home Screen.
       </p>
       <b>Using a meeting app?</b>
       <p>
-        Share the preview window or tab. A browser cannot install a system-wide virtual camera or
-        microphone.
+        In LensSync Desktop, start the virtual camera and select LensSync Virtual Camera in your meeting.
+        A supported virtual audio cable is required for microphone output. In the browser, share the
+        preview window or tab.
       </p>
     </div>
   )
 }
 
-function Pairing({ state, reset, disconnect, notify, stream }) {
+function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }) {
   const [now, setNow] = useState(Date.now())
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
@@ -189,27 +219,44 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
   }
   if (phase === 'live') {
     const track = stream?.getVideoTracks()[0]
-    const { width, height } = track?.getSettings() || {}
+    const { width, height, fps, rtt, quality, audio } = state.stats || track?.getSettings() || {}
+    const phone = state.phone
     return (
-      <aside className="card pairing">
+      <aside className="card pairing live-panel">
         <div className="connected">
           <div className="bubble">
-            <Smartphone size={38} />
+            <Smartphone size={29} />
           </div>
           <h2>Phone connected</h2>
-          <p>Your phone is sharing its camera.</p>
+          <p>{phone?.paused ? 'Video paused' : 'Your phone is sharing its camera.'}</p>
         </div>
         <div className="details">
           <div>
-            Video <b>{width ? width + ' × ' + height : 'Live'}</b>
+            Video{' '}
+            <b>
+              {width ? width + ' × ' + height : 'Live'} {fps != null && ' · ' + Math.round(fps) + ' FPS'}
+            </b>
           </div>
           <div>
-            Microphone <b>{stream?.getAudioTracks().length ? 'Enabled' : 'Off'}</b>
+            Network{' '}
+            <b>
+              {quality || 'WebRTC'} {rtt != null && ' · ' + rtt + ' ms RTT'}
+            </b>
           </div>
+          {phone?.battery != null && (
+            <div>
+              Phone battery <b>{phone.battery}%</b>
+            </div>
+          )}
           <div>
-            Connection <b>WebRTC</b>
+            Microphone{' '}
+            <b>{!stream?.getAudioTracks().length ? 'Off' : phone?.muted ? 'Muted' : 'Enabled'}</b>
           </div>
+          {!!stream?.getAudioTracks().length && (
+            <meter min="0" max="1" value={Math.min(1, Math.sqrt(audio || 0))} aria-label="Audio level" />
+          )}
         </div>
+        <RemoteControls {...{ phone, send }} />
         <button className="secondary danger" onClick={disconnect}>
           <Unplug />
           Disconnect
@@ -217,6 +264,31 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
       </aside>
     )
   }
+  if (phase === 'reserved')
+    return (
+      <aside className="card pairing center">
+        <ShieldCheck size={40} />
+        <h2>Phone approved</h2>
+        <p>Tap Start camera on your phone.</p>
+        <button className="secondary" onClick={reset}>
+          Cancel pairing
+        </button>
+      </aside>
+    )
+  if (phase === 'waiting' && state.match && seconds)
+    return (
+      <aside className="card pairing center stack">
+        <h2>Allow this phone?</h2>
+        <strong className="digits">{state.match}</strong>
+        <p>Only approve if your phone shows the same digits.</p>
+        <button className="primary" onClick={() => confirmCode(true)}>
+          Approve phone
+        </button>
+        <button className="secondary" onClick={() => confirmCode(false)}>
+          Decline
+        </button>
+      </aside>
+    )
   if (phase !== 'waiting' || !seconds) {
     const busy = ['starting', 'reconnecting', 'connecting'].includes(phase)
     const title = {
@@ -256,7 +328,7 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
   return (
     <aside className="card pairing">
       <h2>Connect your phone</h2>
-      <p>Scan the QR code with your phone’s camera to get started.</p>
+      <p>Open this site on your phone and tap Scan QR Code.</p>
       <div className="qr">
         <div className="corners" />
         <QRCodeSVG
@@ -274,7 +346,11 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
         Expires in <b>{clock(seconds)}</b>
         <Button title="Refresh pairing code" icon={RefreshCw} onClick={reset} />
       </div>
-      <div className="or">or</div>
+      {state.code && (
+        <div className="manual-code">
+          Pairing code <b className="digits">{state.code}</b>
+        </div>
+      )}
       <button className="primary" onClick={copy}>
         {copied ? <Check /> : <Link2 />}
         {copied ? 'Link copied' : 'Copy pairing link'}
@@ -293,6 +369,8 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
 }
 
 function Studio({
+  send,
+  confirmCode,
   settings,
   library,
   navigate,
@@ -308,12 +386,17 @@ function Studio({
   const [mirror, setMirror] = useState(false)
   const [muted, setMuted] = useState(true)
   const [wide, setWide] = useState(false)
+  const [hidden, hide] = useState(false)
+  const [angle, rotate] = useState(0)
+  const rotation = (angle + (state.phone?.rotation || 0)) % 360
   const screen = useRef()
   const live = state.phase === 'live' && stream
   const recording = caps.recording
   useEffect(() => {
     video.current.srcObject = stream
     if (!stream) {
+      hide(false)
+      rotate(0)
       setMuted(true)
       setWide(false)
     }
@@ -335,10 +418,32 @@ function Studio({
       <div hidden={library}>
         <div className="row page-title">
           <h1>Camera studio</h1>
-          <button className="secondary" onClick={settings}>
-            <Settings2 />
-            Settings
-          </button>
+          <div className="group">
+            {!desktop && (
+              <button className="text-button" onClick={() => location.assign('/camera')}>
+                <Smartphone />
+                Phone mode
+              </button>
+            )}
+            {live && (
+              <>
+                <Button
+                  icon={RotateCw}
+                  title="Rotate video"
+                  onClick={() => rotate((angle + 90) % 360)}
+                />
+                <Button
+                  icon={hidden ? Eye : EyeOff}
+                  title={hidden ? 'Show preview' : 'Hide preview'}
+                  onClick={() => hide(!hidden)}
+                />
+              </>
+            )}
+            <button className="secondary" onClick={settings}>
+              <Settings2 />
+              Settings
+            </button>
+          </div>
         </div>
         <div className="workspace">
           <section className={'card deck' + (wide ? ' wide' : '')} ref={screen}>
@@ -348,9 +453,10 @@ function Studio({
                 muted={muted}
                 ref={video}
                 playsInline
-                hidden={!stream}
-                style={{ transform: mirror ? 'scaleX(-1)' : '' }}
+                hidden={!stream || hidden}
+                style={{ transform: (mirror ? 'scaleX(-1) ' : '') + 'rotate(' + rotation + 'deg)' }}
               />
+              {stream && hidden && <p>Preview hidden</p>}
               {!stream && (
                 <div className="placeholder">
                   <img src="/pair.svg" alt="" />
@@ -374,7 +480,7 @@ function Studio({
                   icon={Camera}
                   title="Take snapshot"
                   disabled={!live}
-                  onClick={() => caps.snapshot(video.current, mirror)}
+                  onClick={() => caps.snapshot(video.current, mirror, rotation)}
                 />
                 <button
                   title={recording ? 'Stop recording' : 'Start recording'}
@@ -401,8 +507,9 @@ function Studio({
               />
             </div>
           </section>
-          <Pairing {...{ state, reset, disconnect, notify, stream }} />
+          <Pairing {...{ send, confirmCode, state, reset, disconnect, notify, stream }} />
         </div>
+        {desktop && stream && <Outputs {...{ stream, mirror, rotation, notify }} />}
         <div className="privacy">
           <ShieldCheck size={17} />
           Encrypted connection
@@ -456,7 +563,12 @@ function App() {
     link.current?.close()
     stopMedia()
     setState({ phase: 'starting' })
-    link.current = new Link({ turn, update, onStream: setStream, onStop: stopMedia })
+    const receiver = (link.current = new Link({ turn, update, onStream: setStream, onStop: stopMedia }))
+    receiver.onData = (data) => {
+      if (data?.type === 'phone' && !receiver.done) update({ phone: cameraInfo(data) })
+    }
+    receiver.onOpen = () =>
+      receiver.signal({ type: 'studio', name: desktop?.name || 'Studio · ' + location.hostname })
   }
   function disconnect() {
     link.current?.finish('Create a fresh code to start again.', 'ended')
@@ -511,18 +623,29 @@ function App() {
           </div>
           {!phone && (
             <nav>
-              <button onClick={() => navigate('/')} aria-current={!library ? 'page' : undefined}>
+              <button onClick={() => navigate('/studio')} aria-current={!library ? 'page' : undefined}>
                 <Video />
-                Studio
+                {desktop ? 'Camera Studio' : 'Studio'}
               </button>
               <button onClick={() => navigate('/library')} aria-current={library ? 'page' : undefined}>
                 <FolderClosed />
-                Library
+                {desktop ? 'Recordings' : 'Library'}
               </button>
+              {desktop && (
+                <button onClick={() => setModal('Connected Devices')}>
+                  <Smartphone />
+                  Connected Devices
+                </button>
+              )}
             </nav>
           )}
           <div className="tools">
-            <Button title="How it works" icon={CircleHelp} onClick={() => setModal('How it works')} />
+            {desktop && <button onClick={settings}>Settings</button>}
+            {desktop ? (
+              <button onClick={() => setModal('How it works')}>Help</button>
+            ) : (
+              <Button title="How it works" icon={CircleHelp} onClick={() => setModal('How it works')} />
+            )}
             <Button
               title={dark ? 'Light mode' : 'Dark mode'}
               icon={dark ? Sun : Moon}
@@ -533,9 +656,11 @@ function App() {
         </div>
       </header>
       {phone ? (
-        <CameraPage {...{ ticket, turn, notify, settings }} />
+        <Connect initial={ticket} {...{ turn, notify }} />
       ) : (
         <Studio
+          send={(key, value) => link.current?.signal({ type: 'control', key, value })}
+          confirmCode={(allow) => link.current?.send({ type: 'confirm', allow, match: state.match })}
           {...{
             settings,
             library,
@@ -553,7 +678,28 @@ function App() {
       )}
       {modal && (
         <Modal title={typeof modal === 'string' ? modal : 'Snapshot'} close={close}>
-          {modal === 'Connection settings' ? (
+          {modal === 'Connected Devices' ? (
+            <div className="stack">
+              <p>
+                {desktop.name} · {stream ? 'Phone connected via WebRTC' : 'No phone connected'}
+              </p>
+              {stream && (
+                <button
+                  className="secondary danger"
+                  onClick={() => {
+                    disconnect()
+                    close()
+                  }}
+                >
+                  Disconnect phone
+                </button>
+              )}
+              <small>
+                Manage virtual outputs in Camera Studio. To change the phone, disconnect and create a new
+                pairing code.
+              </small>
+            </div>
+          ) : modal === 'Connection settings' ? (
             <Settings {...{ turn, setTurn, close }} active={phone || !!stream} />
           ) : modal === 'How it works' ? (
             <Help />
@@ -571,4 +717,5 @@ function App() {
   )
 }
 
+if (desktop) document.documentElement.classList.add('desktop')
 createRoot(document.getElementById('root')).render(<App />)

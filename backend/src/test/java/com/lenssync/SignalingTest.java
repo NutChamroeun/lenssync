@@ -76,6 +76,47 @@ class SignalingTest {
         verify(studio.ws).close();
     }
 
+    @Test void approvalRevokesQrAndRequiresMatchingRequest() throws Exception {
+        Device studio = new Device("host"), phone = new Device("phone");
+        String ticket = studio.create();
+        String code = studio.inbox.getFirst().get("code").asText();
+        assertTrue(code.matches("[0-9]{8}"));
+        phone.send(json.writeValueAsString(java.util.Map.of("type", "manual", "code", code)));
+        assertEquals("pending", phone.type());
+        assertEquals(studio.inbox.getLast(), phone.inbox.getLast());
+        assertFalse(phone.inbox.getLast().has("ticket"));
+        studio.send("{\"type\":\"confirm\",\"allow\":true,\"match\":\"stale\"}");
+        assertEquals("pending", phone.type());
+        String digits = phone.inbox.getLast().get("match").asText();
+        studio.send(json.writeValueAsString(java.util.Map.of("type","confirm","match",digits,"allow",true)));
+        assertEquals("approved", phone.type());
+        Device stale = new Device("old");
+        stale.join(ticket);
+        assertEquals("error", stale.type());
+        Device join = new Device("join");
+        join.join(phone.inbox.getLast().get("ticket").asText());
+        assertEquals("ready", join.type());
+    }
+
+    @Test void manualLimitsSurviveReconnectAndDeclines() throws Exception {
+        Device host = new Device("host");
+        host.create();
+        String request = json.writeValueAsString(java.util.Map.of("type", "manual",
+                "code", host.inbox.getFirst().get("code").asText()));
+        for (int i = 0; i < 6; i++) {
+            Device client = new Device("phone-" + i);
+            client.send(request);
+            if (i < 3) {
+                assertEquals("pending", client.type());
+                host.send(json.writeValueAsString(java.util.Map.of("type","confirm","allow",false,
+                        "match",client.inbox.getLast().get("match").asText())));
+                assertEquals("declined", client.inbox.getLast().get("reason").asText());
+            } else {
+                assertEquals(i == 5 ? "limited" : "expired", client.inbox.getLast().get("reason").asText());
+            }
+        }
+    }
+
     @Test void requiresOneTrustedOrigin() {
         assertEquals("https://example.com", WebConfig.validateOrigin("https://example.com/"));
         assertEquals("http://localhost:5173", WebConfig.validateOrigin("http://localhost:5173"));

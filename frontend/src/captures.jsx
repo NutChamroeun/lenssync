@@ -59,14 +59,16 @@ export function useCaptures(notify) {
     }
   }
 
-  function snapshot(video, mirror) {
+  function snapshot(video, mirror, rotation = 0) {
     if (!video?.videoWidth) return notify('Wait for the first camera frame.')
     const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
+    canvas.width = rotation % 180 ? video.videoHeight : video.videoWidth
+    canvas.height = rotation % 180 ? video.videoWidth : video.videoHeight
     const ctx = canvas.getContext('2d')
     if (mirror) ctx.setTransform(-1, 0, 0, 1, canvas.width, 0)
-    ctx.drawImage(video, 0, 0)
+    ctx.translate(canvas.width / 2, canvas.height / 2)
+    ctx.rotate((rotation * Math.PI) / 180)
+    ctx.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2)
     canvas.toBlob((blob) => save(blob, 'Snapshot'), 'image/png')
   }
 

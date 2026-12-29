@@ -38,3 +38,30 @@ test('explicit local ws remains plaintext on loopback HTTP', () => {
     'ws://localhost:19000/ws',
   )
 })
+
+import { pairingTicket, phoneHome } from '../src/config.js'
+test('only literal single-origin single-use links are accepted', () => {
+  const token = 'a_B-'.repeat(10) + 'xyz'
+  const site = 'https://lens.example'
+  const suffix = '/camera#' + token
+  assert.equal(pairingTicket(site + suffix, site), token)
+  for (const input of [
+    'https://lens.example.evil' + suffix,
+    site + '@evil.test' + suffix,
+    'javascript:alert(1)',
+    site + '/x/..' + suffix,
+    site + '/camera?leak#' + token,
+    site + suffix + '!',
+    suffix,
+    site + suffix + '\n',
+  ])
+    assert.equal(pairingTicket(input, site), null)
+  assert.equal(pairingTicket('http://lan' + suffix, 'http://lan'), null)
+})
+test('phone home defaults to sending with explicit route overrides', () => {
+  assert.equal(phoneHome('/', 'iPhone', false), true)
+  assert.equal(phoneHome('/', 'Android', false), true)
+  assert.equal(phoneHome('/studio', 'Android', true), false)
+  assert.equal(phoneHome('/camera', 'Windows', false), true)
+  assert.equal(phoneHome('/', 'Windows', false), false)
+})
