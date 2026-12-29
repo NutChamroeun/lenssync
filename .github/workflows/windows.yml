@@ -7,6 +7,7 @@ on:
       - 'native/**'
       - 'installer/**'
       - 'scripts/build-windows.ps1'
+      - 'scripts/test-installer.ps1'
       - '.github/workflows/windows.yml'
 permissions:
   contents: read
@@ -27,6 +28,10 @@ jobs:
       - name: Test and package
         shell: pwsh
         run: ./scripts/build-windows.ps1
+      - name: Install, enumerate camera and uninstall
+        timeout-minutes: 4
+        shell: pwsh
+        run: ./scripts/test-installer.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: LensSync-unsigned-preview

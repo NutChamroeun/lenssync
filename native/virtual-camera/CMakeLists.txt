@@ -16,3 +16,5 @@ target_include_directories(LensSyncCamera PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" 
 target_compile_definitions(LensSyncCamera PRIVATE _WINDOWS _USRDLL _MBCS)
 target_link_libraries(LensSyncCamera PRIVATE strmiids winmm ole32 oleaut32 uuid advapi32)
 set_property(TARGET LensSyncCamera PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+add_executable(CameraProbe smoke.cpp)
+target_link_libraries(CameraProbe PRIVATE strmiids ole32 oleaut32 uuid)
