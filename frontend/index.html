@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0f1b" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="Your phone. Your webcam. Anywhere. Pair your phone with LensSync for a private live camera preview and local recording."
+    />
+    <link rel="icon" href="/icons/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>LensSync — Your phone. Your webcam. Anywhere.</title>
+  </head>
+  <body style="margin: 0">
+    <div id="root">
+      <div
+        style="
+          height: 100svh;
+          display: grid;
+          place-content: center;
+          justify-items: center;
+          font: 16px system-ui;
+          color-scheme: light dark;
+          background: Canvas;
+          color: CanvasText;
+        "
+      >
+        <img src="/icons/lenssync.svg" width="86" height="86" alt="" />
+        <h1 style="margin-bottom: 0">LensSync</h1>
+        <p>Your phone. Your webcam. Anywhere.</p>
+        <noscript>Enable JavaScript to use LensSync.</noscript>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

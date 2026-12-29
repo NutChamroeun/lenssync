@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: lenssync-backend
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: LENSSYNC_FRONTEND_URL
+        sync: false
+      - key: LENSSYNC_SESSION_EXPIRATION
+        value: 5m
+      - key: LENSSYNC_STUN_URL
+        value: stun:stun.l.google.com:19302

@@ -1,0 +1,203 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { Camera, Mic, MicOff, SwitchCamera, Video, ShieldCheck, CameraOff } from 'lucide-react'
+import { Link } from './link.js'
+
+const constraints = (side, quality) => ({
+  facingMode: { ideal: side },
+  width: { ideal: Math.round((quality * 16) / 9) },
+  height: { ideal: quality },
+  frameRate: { ideal: 30 },
+})
+
+export default function CameraPage({ ticket, turn, notify }) {
+  const valid = /^[\w-]{43}$/.test(ticket)
+  const [state, setState] = useState({ phase: 'idle' })
+  const [side, setSide] = useState('environment')
+  const [mic, setMic] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [quality, setQuality] = useState(720)
+  const [stream, setStream] = useState(null)
+  const [flipping, setFlipping] = useState(false)
+  const video = useRef()
+  const link = useRef()
+  const request = useRef(0)
+
+  function stop() {
+    request.current++
+    link.current?.close()
+    setStream(null)
+    setState({ phase: 'ended', error: 'Camera stopped. Scan a new code to start again.' })
+  }
+  useEffect(() => {
+    window.addEventListener('pagehide', stop)
+    return () => {
+      window.removeEventListener('pagehide', stop)
+      link.current?.close()
+    }
+  }, [])
+  useEffect(() => {
+    if (stream) video.current.srcObject = stream
+  }, [stream])
+  async function start() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      return setState({
+        phase: 'idle',
+        error: 'Camera access needs HTTPS. Open the secure link in Safari or Chrome.',
+      })
+    }
+    const current = ++request.current
+    setState({ phase: 'permission' })
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: constraints(side, quality),
+        audio: mic,
+      })
+      if (current !== request.current) return media.getTracks().forEach((t) => t.stop())
+      setStream(media)
+      media.getVideoTracks()[0].onended = stop
+      link.current = new Link({
+        stream: media,
+        ticket,
+        turn,
+        update: (patch) => setState((old) => ({ ...old, ...patch })),
+        onStop: () => setStream(null),
+      })
+    } catch (err) {
+      if (current === request.current)
+        setState({
+          phase: 'idle',
+          error:
+            err.name === 'NotAllowedError'
+              ? 'Permission denied. Allow camera access in site settings, then retry.'
+              : 'No available camera. Close other camera apps or try disabling the microphone.',
+        })
+    }
+  }
+  async function flip() {
+    const current = request.current
+    const next = side === 'user' ? 'environment' : 'user'
+    const old = stream.getVideoTracks()[0]
+    let track
+    setFlipping(true)
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: { ...constraints(next, quality), facingMode: { exact: next } },
+        audio: false,
+      })
+      track = media.getVideoTracks()[0]
+      if (current !== request.current || link.current.done) return track.stop()
+      await link.current.replaceVideo(track)
+      if (link.current.done) return track.stop()
+      old.onended = null
+      old.stop()
+      stream.removeTrack(old)
+      stream.addTrack(track)
+      track.onended = stop
+      setSide(next)
+      video.current.srcObject = stream
+    } catch {
+      track?.stop()
+      notify('Could not switch cameras. Try choosing the other camera before pairing.')
+    } finally {
+      setFlipping(false)
+    }
+  }
+  function toggleMic() {
+    stream.getAudioTracks().forEach((track) => {
+      track.enabled = muted
+    })
+    setMuted(!muted)
+  }
+  const live = state.phase === 'live'
+  return (
+    <main className="phone">
+      {stream ? (
+        <>
+          <section className="monitor phone-preview">
+            <video
+              ref={video}
+              autoPlay
+              muted
+              playsInline
+              style={{ transform: side === 'user' ? 'scaleX(-1)' : '' }}
+            />
+            <span className={'badge ' + (live ? 'live' : '')}>
+              <i />
+              {live ? 'Live' : 'Connecting…'}
+            </span>
+          </section>
+          <p>
+            {live
+              ? 'Keep this screen open while sharing.'
+              : state.attempt
+                ? 'Waking the server. This can take a minute.'
+                : 'Connecting to your studio…'}
+          </p>
+          <div className="group">
+            <button className="icon" disabled={!mic} aria-label="Toggle microphone" onClick={toggleMic}>
+              {mic && !muted ? <Mic /> : <MicOff />}
+            </button>
+            <button className="primary stop" onClick={stop}>
+              <CameraOff />
+              Stop camera
+            </button>
+            <button className="icon" disabled={flipping} aria-label="Switch camera" onClick={flip}>
+              <SwitchCamera />
+            </button>
+          </div>
+        </>
+      ) : (
+        <section className="card stack">
+          <div className="bubble">
+            <Camera size={34} />
+          </div>
+          <h1>Phone camera</h1>
+          {state.error && <p role="alert">{state.error}</p>}
+          {!valid ? (
+            <p>Scan a new QR code from the LensSync studio on your computer.</p>
+          ) : state.phase === 'idle' ? (
+            <>
+              <p>
+                Only start if you scanned your own computer. That device can view and record your stream.
+              </p>
+              <label>
+                Camera
+                <select value={side} onChange={(e) => setSide(e.target.value)}>
+                  <option value="environment">Rear camera</option>
+                  <option value="user">Front camera</option>
+                </select>
+              </label>
+              <label>
+                Preferred resolution
+                <select value={quality} onChange={(e) => setQuality(+e.target.value)}>
+                  <option value="480">480p</option>
+                  <option value="720">720p HD</option>
+                  <option value="1080">1080p Full HD</option>
+                </select>
+              </label>
+              <label className="row">
+                Share microphone
+                <input type="checkbox" checked={mic} onChange={(e) => setMic(e.target.checked)} />
+              </label>
+              <button className="primary" onClick={start}>
+                <Video />
+                Start camera
+              </button>
+            </>
+          ) : state.phase === 'permission' ? (
+            <>
+              <p>Allow access in the browser prompt.</p>
+              <button className="secondary" onClick={stop}>
+                Cancel
+              </button>
+            </>
+          ) : null}
+          <small>
+            <ShieldCheck size={16} />
+            Encrypted WebRTC video
+          </small>
+        </section>
+      )}
+    </main>
+  )
+}

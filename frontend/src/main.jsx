@@ -1,0 +1,574 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { QRCodeSVG } from 'qrcode.react'
+import {
+  ArrowRight,
+  Camera,
+  Check,
+  CircleHelp,
+  Clock3,
+  FlipHorizontal2,
+  FolderClosed,
+  Fullscreen,
+  Link2,
+  LoaderCircle,
+  Moon,
+  RefreshCw,
+  ScanLine,
+  Settings2,
+  ShieldCheck,
+  Smartphone,
+  Sun,
+  Unplug,
+  Video,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
+import '@fontsource-variable/inter'
+import { Link } from './link.js'
+import { iceServers } from './config.js'
+import { clock, Library, Photo, useCaptures } from './captures.jsx'
+import CameraPage from './phone.jsx'
+import './style.css'
+
+function preferredTheme() {
+  try {
+    const saved = localStorage.getItem('lenssync-theme')
+    if (saved) return saved === 'dark'
+  } catch {
+    /* Cookies and storage can be blocked. */
+  }
+  return matchMedia('(prefers-color-scheme: dark)').matches
+}
+
+const phone = location.pathname.replace(/\/$/, '') === '/camera'
+// Link secrets never go into request URLs, web storage, logs or routing state.
+const ticket = phone ? location.hash.slice(1) : ''
+if (phone) {
+  history.replaceState(null, '', '/camera')
+  document.title = 'Phone camera — LensSync'
+}
+
+function Button({ icon: Icon, title, ...props }) {
+  return (
+    <button type="button" className="icon" title={title} aria-label={title} {...props}>
+      <Icon size={19} />
+    </button>
+  )
+}
+
+function Modal({ title, close, children }) {
+  const ref = useRef()
+  useEffect(() => {
+    ref.current.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="dialog-body">
+        <div className="row">
+          <h2>{title}</h2>
+          <Button title="Close" icon={X} onClick={close} />
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+function Settings({ turn, setTurn, close, active }) {
+  const [error, setError] = useState('')
+  function save(e) {
+    e.preventDefault()
+    const data = Object.fromEntries(new FormData(e.target))
+    try {
+      if (!data.urls && (data.username || data.credential))
+        throw Error('Enter a server address or clear all three fields.')
+      iceServers('', data)
+      setTurn(data.urls ? data : null)
+      close()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+  return (
+    <form className="stack" onSubmit={save} autoComplete="off">
+      <p>
+        LensSync tries a direct connection first. For restricted networks, enter an authenticated TURN
+        relay you trust on each device. Relays can incur bandwidth charges.
+      </p>
+      <label>
+        TURN server{' '}
+        <input name="urls" placeholder="turns:relay.example.org:5349" defaultValue={turn?.urls} />
+      </label>
+      <label>
+        Username <input name="username" defaultValue={turn?.username} />
+      </label>
+      <label>
+        Password{' '}
+        <input
+          name="credential"
+          type="password"
+          autoComplete="new-password"
+          defaultValue={turn?.credential}
+        />
+      </label>
+      <small>
+        Only held in memory on this device. Clear all fields to disable TURN.
+        {active && ' Changes apply to the next session.'}
+      </small>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary">Save settings</button>
+    </form>
+  )
+}
+
+function Help() {
+  return (
+    <div className="stack help">
+      <b>1. Open the studio on your computer</b>
+      <p>
+        Use the deployed HTTPS site or a Quick Tunnel. A localhost link only works on the device that
+        opened it.
+      </p>
+      <b>2. Scan with your phone</b>
+      <p>
+        Use your phone’s camera or send the private link to yourself. Only open links from your own
+        studio. Choose your camera, then tap Start camera and allow access.
+      </p>
+      <b>3. Keep the phone page open</b>
+      <p>
+        View the stream here. Use the snapshot or record button to save to this browser. Download
+        important files before clearing site data.
+      </p>
+      <b>Using a meeting app?</b>
+      <p>
+        Share the preview window or tab. A browser cannot install a system-wide virtual camera or
+        microphone.
+      </p>
+    </div>
+  )
+}
+
+function Pairing({ state, reset, disconnect, notify, stream }) {
+  const [now, setNow] = useState(Date.now())
+  const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
+  const { phase, ticket, until, error, attempt } = state
+  const link = ticket && location.origin + '/camera#' + ticket
+  const seconds = Math.max(0, Math.ceil((until - now) / 1000))
+  useEffect(() => {
+    setCopied(false)
+    setManual(false)
+    setNow(Date.now())
+    if (!link) return
+    const interval = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(interval)
+  }, [link])
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+      if (['localhost', '127.0.0.1'].includes(location.hostname))
+        notify('Local link copied. Use an HTTPS tunnel to connect a different device.')
+    } catch {
+      setManual(true)
+    }
+  }
+  if (phase === 'live') {
+    const track = stream?.getVideoTracks()[0]
+    const { width, height } = track?.getSettings() || {}
+    return (
+      <aside className="card pairing">
+        <div className="connected">
+          <div className="bubble">
+            <Smartphone size={38} />
+          </div>
+          <h2>Phone connected</h2>
+          <p>Your phone is sharing its camera.</p>
+        </div>
+        <div className="details">
+          <div>
+            Video <b>{width ? width + ' × ' + height : 'Live'}</b>
+          </div>
+          <div>
+            Microphone <b>{stream?.getAudioTracks().length ? 'Enabled' : 'Off'}</b>
+          </div>
+          <div>
+            Connection <b>WebRTC</b>
+          </div>
+        </div>
+        <button className="secondary danger" onClick={disconnect}>
+          <Unplug />
+          Disconnect
+        </button>
+      </aside>
+    )
+  }
+  if (phase !== 'waiting' || !seconds) {
+    const busy = ['starting', 'reconnecting', 'connecting'].includes(phase)
+    const title = {
+      starting: 'Starting studio',
+      connecting: 'Connecting phone',
+      reconnecting: 'Reconnecting',
+      expired: 'Code expired',
+      waiting: 'Code expired',
+      error: 'Connection issue',
+      ended: 'Session ended',
+    }[phase]
+    return (
+      <aside className="card pairing center" aria-live="polite">
+        {busy ? <LoaderCircle className="spin" size={34} /> : <ScanLine size={38} />}
+        <h2>{title}</h2>
+        <p>
+          {error ||
+            (busy
+              ? attempt
+                ? 'Waking the free server. This may take a minute. Retry ' + attempt + ' of 7.'
+                : 'Setting up a secure connection…'
+              : 'Create a new code to connect a phone.')}
+        </p>
+        <button className={busy ? 'secondary' : 'primary'} onClick={busy ? disconnect : reset}>
+          {busy ? (
+            'Cancel'
+          ) : (
+            <>
+              <RefreshCw />
+              New pairing code
+            </>
+          )}
+        </button>
+      </aside>
+    )
+  }
+  return (
+    <aside className="card pairing">
+      <h2>Connect your phone</h2>
+      <p>Scan the QR code with your phone’s camera to get started.</p>
+      <div className="qr">
+        <div className="corners" />
+        <QRCodeSVG
+          title="Single-use pairing QR code"
+          value={link}
+          size={184}
+          level="H"
+          marginSize={2}
+          fgColor="#101728"
+          imageSettings={{ src: '/icons/lenssync.svg', width: 32, height: 32, excavate: true }}
+        />
+      </div>
+      <div className="expires">
+        <Clock3 size={15} />
+        Expires in <b>{clock(seconds)}</b>
+        <Button title="Refresh pairing code" icon={RefreshCw} onClick={reset} />
+      </div>
+      <div className="or">or</div>
+      <button className="primary" onClick={copy}>
+        {copied ? <Check /> : <Link2 />}
+        {copied ? 'Link copied' : 'Copy pairing link'}
+      </button>
+      {manual && (
+        <input
+          aria-label="Pairing link"
+          value={link}
+          readOnly
+          onFocus={(e) => e.target.select()}
+          autoFocus
+        />
+      )}
+    </aside>
+  )
+}
+
+function Studio({
+  settings,
+  library,
+  navigate,
+  notify,
+  open,
+  state,
+  stream,
+  video,
+  reset,
+  disconnect,
+  caps,
+}) {
+  const [mirror, setMirror] = useState(false)
+  const [muted, setMuted] = useState(true)
+  const [wide, setWide] = useState(false)
+  const screen = useRef()
+  const live = state.phase === 'live' && stream
+  const recording = caps.recording
+  useEffect(() => {
+    video.current.srcObject = stream
+    if (!stream) {
+      setMuted(true)
+      setWide(false)
+    }
+  }, [stream])
+  useEffect(() => {
+    function escape(e) {
+      if (e.key === 'Escape') setWide(false)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [])
+  function fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen()
+    else if (wide || !screen.current.requestFullscreen) setWide(!wide)
+    else screen.current.requestFullscreen().catch(() => setWide(true))
+  }
+  return (
+    <main>
+      <div hidden={library}>
+        <div className="row page-title">
+          <h1>Camera studio</h1>
+          <button className="secondary" onClick={settings}>
+            <Settings2 />
+            Settings
+          </button>
+        </div>
+        <div className="workspace">
+          <section className={'card deck' + (wide ? ' wide' : '')} ref={screen}>
+            <div className="monitor">
+              <video
+                autoPlay
+                muted={muted}
+                ref={video}
+                playsInline
+                hidden={!stream}
+                style={{ transform: mirror ? 'scaleX(-1)' : '' }}
+              />
+              {!stream && (
+                <div className="placeholder">
+                  <img src="/pair.svg" alt="" />
+                  <h2>Waiting for camera</h2>
+                  <p>Your live preview will appear here</p>
+                </div>
+              )}
+              <span className={'badge ' + (live ? 'live' : '')}>
+                <i />
+                {live ? 'Live' : stream ? 'Reconnecting' : 'Standby'}
+              </span>
+              <Button title="Full screen" icon={Fullscreen} onClick={fullscreen} />
+            </div>
+            <div className="controls">
+              <div className="counter">
+                <i className={recording ? 'rec' : ''} />
+                {clock(caps.seconds, true)}
+              </div>
+              <div className="group">
+                <Button
+                  icon={Camera}
+                  title="Take snapshot"
+                  disabled={!live}
+                  onClick={() => caps.snapshot(video.current, mirror)}
+                />
+                <button
+                  title={recording ? 'Stop recording' : 'Start recording'}
+                  aria-label={recording ? 'Stop recording' : 'Start recording'}
+                  className={'record ' + (recording ? 'active' : '')}
+                  disabled={!live && !recording}
+                  onClick={() => caps.record(stream)}
+                >
+                  <i />
+                </button>
+                <Button
+                  icon={muted ? VolumeX : Volume2}
+                  title={muted ? 'Hear microphone' : 'Mute playback'}
+                  disabled={!stream?.getAudioTracks().length}
+                  aria-pressed={!muted}
+                  onClick={() => setMuted(!muted)}
+                />
+              </div>
+              <Button
+                icon={FlipHorizontal2}
+                title="Mirror preview and snapshots"
+                aria-pressed={mirror}
+                onClick={() => setMirror(!mirror)}
+              />
+            </div>
+          </section>
+          <Pairing {...{ state, reset, disconnect, notify, stream }} />
+        </div>
+        <div className="privacy">
+          <ShieldCheck size={17} />
+          Encrypted connection
+          <span />
+          Captures stay on this device
+        </div>
+      </div>
+      <section className="recent">
+        <div className="row">
+          {library ? <h1>Library</h1> : <h2>Recent captures</h2>}
+          <button className="text-button" onClick={() => navigate(library ? '/' : '/library')}>
+            {library ? 'Back to studio' : 'View library'}
+            <ArrowRight size={16} />
+          </button>
+        </div>
+        <Library
+          items={library ? caps.items : caps.items.slice(0, 3)}
+          remove={caps.remove}
+          open={open}
+        />
+      </section>
+    </main>
+  )
+}
+
+function App() {
+  const [dark, setDark] = useState(preferredTheme)
+  const [modal, setModal] = useState(null)
+  const [turn, setTurn] = useState(null)
+  const [toast, notify] = useState('')
+  const [route, setRoute] = useState(location.pathname)
+  const [state, setState] = useState({ phase: 'starting' })
+  const [stream, setStream] = useState(null)
+  const link = useRef()
+  const video = useRef()
+  const caps = useCaptures(notify)
+  const library = route === '/library' || route === '/library/'
+  function navigate(path) {
+    history.pushState(null, '', path)
+    setRoute(path)
+    window.scrollTo(0, 0)
+  }
+  function stopMedia() {
+    caps.stop()
+    setStream(null)
+  }
+  function update(patch) {
+    setState((old) => ({ ...old, ...patch }))
+  }
+  function reset() {
+    link.current?.close()
+    stopMedia()
+    setState({ phase: 'starting' })
+    link.current = new Link({ turn, update, onStream: setStream, onStop: stopMedia })
+  }
+  function disconnect() {
+    link.current?.finish('Create a fresh code to start again.', 'ended')
+  }
+  useEffect(() => {
+    if (phone) return
+    if (!library) reset()
+    const onPop = () => setRoute(location.pathname)
+    const leave = () => {
+      link.current?.close()
+      stopMedia()
+    }
+    const show = (event) => {
+      if (event.persisted) reset()
+    }
+    window.addEventListener('popstate', onPop)
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('pageshow', show)
+    return () => {
+      leave()
+      window.removeEventListener('popstate', onPop)
+      window.removeEventListener('pagehide', leave)
+      window.removeEventListener('pageshow', show)
+    }
+  }, [])
+  useEffect(() => {
+    if (!phone && !library && !link.current) reset()
+  }, [library])
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    try {
+      localStorage.setItem('lenssync-theme', dark ? 'dark' : 'light')
+    } catch {
+      /* Theme still works in memory. */
+    }
+  }, [dark])
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => notify(''), 3700)
+    return () => clearTimeout(timer)
+  }, [toast])
+  const close = () => setModal(null)
+  const settings = () => setModal('Connection settings')
+  const open = (file) => setModal(file)
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <div className="brand">
+            <img src="/icons/lenssync.svg" alt="" width="35" />
+            <img src="/icons/wordmark.svg" width="114" alt="LensSync" />
+          </div>
+          {!phone && (
+            <nav>
+              <button onClick={() => navigate('/')} aria-current={!library ? 'page' : undefined}>
+                <Video />
+                Studio
+              </button>
+              <button onClick={() => navigate('/library')} aria-current={library ? 'page' : undefined}>
+                <FolderClosed />
+                Library
+              </button>
+            </nav>
+          )}
+          <div className="tools">
+            <Button title="How it works" icon={CircleHelp} onClick={() => setModal('How it works')} />
+            <Button
+              title={dark ? 'Light mode' : 'Dark mode'}
+              icon={dark ? Sun : Moon}
+              onClick={() => setDark(!dark)}
+            />
+            {phone && <Button title="Connection settings" icon={Settings2} onClick={settings} />}
+          </div>
+        </div>
+      </header>
+      {phone ? (
+        <CameraPage {...{ ticket, turn, notify, settings }} />
+      ) : (
+        <Studio
+          {...{
+            settings,
+            library,
+            navigate,
+            notify,
+            open,
+            state,
+            stream,
+            video,
+            reset,
+            disconnect,
+            caps,
+          }}
+        />
+      )}
+      {modal && (
+        <Modal title={typeof modal === 'string' ? modal : 'Snapshot'} close={close}>
+          {modal === 'Connection settings' ? (
+            <Settings {...{ turn, setTurn, close }} active={phone || !!stream} />
+          ) : modal === 'How it works' ? (
+            <Help />
+          ) : (
+            <Photo file={modal} />
+          )}
+        </Modal>
+      )}
+      {toast && (
+        <div role="status" className="toast">
+          {toast}
+        </div>
+      )}
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)

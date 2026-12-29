@@ -2,61 +2,57 @@
 
 **Your phone. Your webcam. Anywhere.**
 
-![LensSync on dark and light surfaces, app icon and one-color mark](branding/preview.png)
+![LensSync visual identity](branding/preview.png)
 
-This kit contains the visual identity, a loading screen, web and desktop icons, and a tool for preparing a renamed source copy. Integration with the application and release builds requires the original source tree.
+LensSync streams a phone camera and optional microphone to a browser. Open the studio on your computer, scan its single-use QR code with your own phone and tap **Start camera**. Record clips and take snapshots with the studio controls. The Library stores them on that browser and offers local downloads.
 
-## Product names
+The web app is for personal use. It can share a preview through tab or window sharing. This release does not include a native desktop installer or system-wide virtual devices.
 
-[The names in JSON](branding/lenssync.json) are available to build scripts and application code.
+## Choose a setup
 
-| Use | Value |
-| --- | --- |
-| Application | LensSync |
-| Local directory | `LensSync/` |
-| GitHub repository | `lenssync` |
-| Frontend package | `lenssync-frontend` |
-| Backend artifact | `lenssync-backend` |
-| Java package | `com.lenssync` |
-| Desktop application | LensSync Desktop |
-| Camera display name | LensSync Virtual Camera |
-| Microphone display name | LensSync Virtual Microphone |
-| Windows installer filename | `LensSync-Setup.exe` |
-| Environment variable prefix | `LENSSYNC_` |
-| Docker service prefix | `lenssync-` |
+- **Two devices right now** — [Quick Tunnel](CLOUDFLARE_TUNNEL_GUIDE.md) provides a temporary HTTPS address for your local app.
+- **Personal hosting** — start with the [$0 hosting guide](FREE_HOSTING_GUIDE.md). It covers billing safeguards, limits, connection security and the environment variables.
+- **Split deployment** — [Vercel Hobby](VERCEL_DEPLOYMENT.md) serves the React app and [Render Free](RENDER_DEPLOYMENT.md) handles Spring Boot signaling.
+- **Single service** — [Render Free with one Dockerfile](RENDER_DEPLOYMENT.md#single-service) serves the frontend and backend together.
 
-## Artwork
+Both deployments use provider HTTPS certificates. WebSocket signaling establishes a WebRTC connection. Direct media flows between devices. Optional authenticated TURN can relay encrypted media if a network blocks the direct path. No subscription, database server or cloud recording store is required.
 
-- Use the [full-color mark](branding/web/icons/lenssync.svg) or the [one-color mark](branding/artwork/lenssync-mono.svg) on its own. Two arrows circle an L and a lens. At small sizes, use [the simplified favicon](branding/web/icons/favicon.svg).
-- Use the horizontal logo on [dark](branding/artwork/lenssync-on-dark.svg) or [light](branding/artwork/lenssync-on-light.svg) backgrounds. The lettering is drawn as paths, so it needs no font installation. Leave at least one quarter of the symbol width clear on each side.
-- Use electric blue `#1161FF` and violet `#7545FF` as accents. The dark surface is `#090E1E` and the light surface is `#F6F8FF`. Use the foreground and action color pairs in [lenssync.css](branding/web/lenssync.css) for text and controls.
-- Windows and installer resources can use [LensSync.ico](branding/desktop/LensSync.ico). macOS bundles can use [LensSync.icns](branding/desktop/LensSync.icns). For Linux, use the SVG or [512 px PNG](branding/web/icons/icon-512.png).
+## Local development
 
-## Web integration
-
-![Dark and light loading screens](branding/loading-preview.png)
-
-[loading.html](branding/web/loading.html) demonstrates the browser title, icon links, theme colors and accessible loading state. It stays visible until the host application replaces it. The stylesheet follows the system theme and honors reduced motion. Set `data-theme="light"` or `data-theme="dark"` on the `.lenssync` element to override the system preference.
-
-Serve the sample from the kit root with `python3 -m http.server 5173 --bind 127.0.0.1 --directory branding/web` and open [the loading screen](http://127.0.0.1:5173/loading.html).
-
-Merge the name, description and icon declarations from [manifest.webmanifest](branding/web/manifest.webmanifest) into the app manifest. The sample uses relative URLs and assumes the manifest lives at the app root. Preserve the deployed app's ID, launch path, scope, shortcuts and service worker behavior. Connect the loading state to the existing startup and error handling.
-
-## Source rename
-
-Use a clean source export without secrets, dependencies or build output. The tool accepts the current product name as a single word in its original capitalization. Run it first without an output path to preview the changes. The second command writes a review copy into an unused directory outside the source tree.
+Use Node.js 22.12+ or 24, npm, a Java 21 JDK and Maven 3.9. From the repo root, run the following in two terminals.
 
 ```sh
-python3 tools/rebrand.py "$SOURCE_TREE" "$CURRENT_NAME"
-python3 tools/rebrand.py "$SOURCE_TREE" "$CURRENT_NAME" --output "$REVIEW_DIR/LensSync"
+mvn -f backend/pom.xml spring-boot:run
 ```
 
-The output parent must exist. The tool adjusts paths and text, including common package, class, variable and installer names. It preserves line endings and file permissions. It skips Git metadata, `node_modules`, `.venv`, `__pycache__`, `.gradle` and `.next`. It stops on symlinks, path collisions and detected embedded names in binary files. Inspect images, unsupported encodings and compressed resources separately.
+```sh
+cd frontend
+npm ci
+npm run dev
+```
 
-Review the changes before merging. The tool cannot infer unrelated names, replace existing artwork, rename a remote repository, or change deployed settings. Check the Java package and source directories, regenerate package locks where required, and update service references, CI variables and installer metadata together. Retain persistent device identifiers, app identity, signing configuration and stored settings needed for upgrades. Rebuild and test camera and microphone selection, pairing, streaming, installation and upgrades on the supported platforms.
+Open [http://localhost:5173](http://localhost:5173) on the computer. The Vite proxy sends `/api` and `/ws` to Spring on port 9000. Leave both Vite URL overrides unset. To test on one computer, paste the copied pairing link into another browser window and allow camera access. For an actual phone use HTTPS with the Quick Tunnel or hosted setup.
 
-## Rebuild and test the kit
+## Verification
 
-`node tools/build-icons.mjs` renders horizontal logos and platform icons from the SVG sources. It uses Node.js 18+, Inkscape 1.2+ and ImageMagick 7. Generated assets are included.
+Run the following from the repository root. Playwright needs its Chromium browser installed. Leave both local development processes running for the browser tests.
 
-`python3 -B tools/test_rebrand.py` runs the rename tests on a temporary fixture using Python 3.10+.
+```sh
+mvn -f backend/pom.xml clean verify
+cd frontend
+npm test
+npm run build
+npx playwright install chromium --only-shell
+npm run test:e2e
+```
+
+To test a running combined container, use `LENSSYNC_TEST_URL=http://localhost:9100 npm run test:e2e` from `frontend`. The suite decodes the displayed QR, tests two browser contexts with simulated camera and microphone input, checks replay rejection, media downloads, reconnection, ICE restart, relay guidance and cold-start recovery.
+
+From the repository root, run the deployment checks in a Python 3.10+ virtual environment with network access to the official schemas.
+
+```sh
+python3 -m pip install PyYAML jsonschema
+python3 scripts/check-deployments.py
+```
+
+For container builds and HTTP and WebSocket probes, follow [local container verification](RENDER_DEPLOYMENT.md#local-container-verification). [Troubleshooting](TROUBLESHOOTING.md) covers common connection and hosting failures. [Branding](BRANDING.md) contains the naming conventions, SVG assets and optional source migration utility.

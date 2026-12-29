@@ -1,0 +1,12 @@
+*
+!frontend/
+!backend/
+backend/*
+!backend/pom.xml
+!backend/src/
+frontend/*
+!frontend/package*.json
+!frontend/index.html
+!frontend/public/
+!frontend/src/
+!frontend/vite.config.js

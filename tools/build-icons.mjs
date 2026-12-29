@@ -1,7 +1,7 @@
 // Rebuild distribution assets from the full-size mark, small icon and wordmark.
 // Requires Node 18+, Inkscape 1.2+ and ImageMagick 7. No network access.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +77,7 @@ try {
     for (const type of types) chunks.push(element(type, readFileSync(png)));
   }
   writeFileSync("desktop/LensSync.icns", element("icns", Buffer.concat(chunks)));
+  cpSync(icons, "../frontend/public/icons", { recursive: true });
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
