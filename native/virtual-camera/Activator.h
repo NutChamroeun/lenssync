@@ -9,14 +9,7 @@ public:
     STDMETHOD(ShutdownObject)();
     STDMETHOD(DetachObject)();
 
-public:
-    Activator()
-    {
-    }
-
     HRESULT Initialize();
-
-private:
 
 private:
     winrt::com_ptr<MediaSource> _source;

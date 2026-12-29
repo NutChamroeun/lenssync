@@ -1,0 +1,24 @@
+# Acceptance and test scope
+
+Use the commands in [Build from source](BUILD_FROM_SOURCE.md). Results describe the particular test environment. Repeat on the intended devices before relying on a meeting.
+
+| Check | Method and scope |
+| --- | --- |
+| React and Spring | Production Vite build, Node configuration tests and Java 21 Maven verification. Spring tests cover simultaneous joins, expiry, resume, replay, allowed origins, approval and limits. |
+| Mobile browser | Playwright Chromium headless, phone viewport, simulated camera frames, microphone and denial. The test captures the actual studio QR and sends it through jsQR in the scanner. Untrusted BarcodeDetector input is simulated. No physical handset, Safari or Android browser was available. |
+| WebRTC | Two local browser contexts exchange real SDP, ICE, video and audio. Inputs are synthetic. Tests verify local downloads, stop, dropped signaling, an injected ICE failure and restart, cold start and no viable path. |
+| Offline | Combined Spring production bundle with a service worker. The test verifies cache keys, offline startup and the offline notice. |
+| Native bridge | Browser test uses a simulated WebView2 host, checks RGBA frame delivery and non-silent 48 kHz PCM messages. .NET tests check origin rules and stale-frame suppression. C++ tests check pixel conversion and bounds. |
+| Windows packaging | Windows runner builds the C++ camera, .NET receiver and unsigned installer. Installer test checks files and the x64 COM registry entry, then uninstalls. The source probe separately exercises synthetic RGB32 and NV12 samples when Media Foundation is installed. Check workflow logs for skips. |
+| Hosting | Render and Vercel schema validation plus live local HTTP, CORS, WSS-origin policy over local WebSocket, SPA routes and manifest checks. A live provider deployment was not performed. |
+
+## Example measurement
+
+In one run of `tests/production.spec.js` on a Linux cloud computer with the production bundle, the median delay was **54 ms**, p95 **78 ms**, maximum **107 ms**. A canvas stamped 24 low-order milliseconds of the system clock into 640 × 360 frames at a requested 30 FPS. A receiving browser used requestVideoFrameCallback and decoded the timestamp. The test discarded 10 warm-up frames and measured 90. Both contexts shared a clock, and signaling used local Spring with STUN disabled. This measures synthetic frame creation to browser presentation callback on one machine. It excludes sensor capture, Wi-Fi, the Windows virtual outputs and meeting software. The physical LAN target below 150 ms remains unverified.
+
+## Physical acceptance still required
+
+- Pair current Android Chrome and iPhone Safari over HTTPS in portrait and landscape. Check real QR autofocus, denial, switching lenses, flashlight, wake lock, low power, rotation and return from screen lock. Verify no microphone indicator before consent.
+- On clean Windows 11 x64, check tray restore, startup opt-in, reconnect, camera enumeration and removal, sustained moving frames, correct color, rotation and loss of publisher. Try a signed cable with Windows Sound Recorder, mute and unplug. Check for inadvertent speaker output.
+- Use private two-party Meet, Zoom, Teams and Discord calls and an OBS capture. Check lip sync, remote motion and a blackout on disconnect. Measure end-to-end LAN delay by filming both the source clock and the receiving display in the same high-frame-rate recording.
+- Recheck installation and removal under an ordinary account with administrator elevation. Confirm unrelated devices, user recordings and Windows security settings remain intact.

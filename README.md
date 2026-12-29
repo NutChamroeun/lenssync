@@ -4,9 +4,17 @@
 
 ![LensSync visual identity](branding/preview.png)
 
-LensSync streams a phone camera and optional microphone to a browser. Open the studio on your computer, scan its single-use QR code with your own phone and tap **Start camera**. Record clips and take snapshots with the studio controls. The Library stores them on that browser and offers local downloads.
+Open LensSync on your computer. On your phone open the same HTTPS site, tap **Scan QR Code**, frame your computer’s code and tap **Start camera**. Use the browser studio for a live preview, snapshots, local recordings and downloads. For Windows meeting apps, use **LensSync Desktop**.
 
-The web app is for personal use. It can share a preview through tab or window sharing. This release does not include a native desktop installer or system-wide virtual devices.
+## Desktop and mobile
+
+- [Phone and PWA setup](docs/MOBILE_SETUP.md) · [Scanner and approved manual pairing](docs/QR_SCANNER_GUIDE.md)
+- [Windows installation](docs/WINDOWS_INSTALLATION.md) · [Desktop setup](docs/DESKTOP_SETUP.md)
+- [Virtual camera](docs/VIRTUAL_CAMERA_GUIDE.md) · [Virtual microphone](docs/VIRTUAL_MICROPHONE_GUIDE.md)
+- [Google Meet](docs/GOOGLE_MEET_SETUP.md) · [Zoom](docs/ZOOM_SETUP.md)
+- [Build from source](docs/BUILD_FROM_SOURCE.md) · [Signing and costs](docs/DRIVER_SIGNING.md) · [Test scope](docs/TESTING.md) · [Device troubleshooting](docs/TROUBLESHOOTING.md)
+
+Windows 11 x64 builds are **unsigned development builds**. The virtual camera uses Media Foundation at 720p30. Microphone output requires an independently installed signed virtual cable. Use its recording endpoint or rename it in Windows. Meeting apps and physical handsets still require device testing. Browser-only mode requires neither native installation nor OBS.
 
 ## Choose a setup
 
@@ -46,7 +54,7 @@ npx playwright install chromium --only-shell
 npm run test:e2e
 ```
 
-To test a running combined container, use `LENSSYNC_TEST_URL=http://localhost:9100 npm run test:e2e` from `frontend`. The suite decodes the displayed QR, tests two browser contexts with simulated camera and microphone input, checks replay rejection, media downloads, reconnection, ICE restart, relay guidance and cold-start recovery.
+To test a running combined container, use `LENSSYNC_PRODUCTION=1 LENSSYNC_TEST_URL=http://localhost:9100 npm run test:e2e` from `frontend`. The suite decodes the displayed QR, tests two browser contexts with simulated camera and microphone input, checks replay rejection, media downloads, reconnection, ICE restart, relay guidance and cold-start recovery.
 
 From the repository root, run the deployment checks in a Python 3.10+ virtual environment with network access to the official schemas.
 

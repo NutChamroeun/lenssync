@@ -1,0 +1,11 @@
+# LensSync Virtual Camera
+
+After pairing, start the virtual camera and reopen the meeting application's camera picker. Select **LensSync Virtual Camera**. Windows can append a system suffix. The desktop preview is a separate view and does not prove that a receiving application has captured a sample. Verify motion on the remote side. Test Teams in Devices, Discord in Voice & Video, or OBS with a Video Capture Device source. No OBS plugin or relay is required.
+
+## Data path
+
+The installed WPF application uses its bundled React receiver, WebView2 WebRTC and negotiated browser codecs. Hardware acceleration depends on the WebView2 runtime, graphics hardware and policies. The receiver reads decoded frames with MediaStreamTrackProcessor and draws them letterboxed into a 1280 × 720 canvas. It publishes one RGBA buffer at a time to the native host with acknowledgments. Input selection includes 480p through 4K and 30/60 FPS. **Windows output is fixed at 720p and 30 FPS**. Conversion and frame copies cost CPU time.
+
+The x64 source implements IMFActivate, IMFMediaSourceEx and IMFMediaStream2. The installer registers the source under HKLM. The host calls [MFCreateVirtualCamera](https://learn.microsoft.com/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera) for a current-user, session-lifetime device. The Frame Server pulls the latest frame over a local named pipe. Only the owner, Local Service and SYSTEM are allowed, with network access denied. The client disallows impersonation. One publisher can hold the pipe on a computer. Samples older than 500 ms are replaced with black. The source writes RGB32 or NV12 using the provided media allocator. This is a user-mode media source. There is no kernel camera driver.
+
+The COM implementation adapts [Simon Mourier's VCamSample at 58b6d4b](https://github.com/smourier/VCamSample/tree/58b6d4b0e0c2c97fdffd66d23e7c8da6b89f570d) under its [MIT license](../native/virtual-camera/LICENSE-VCamSample.txt). LensSync replaces the generated demonstration image with the live receiver feed and has its own CLSID. Meeting-client interoperability, GPU allocator paths and multiple simultaneous consumers need testing on Windows 11.

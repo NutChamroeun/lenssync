@@ -237,15 +237,6 @@ STDMETHODIMP MediaSource::GetSourceAttributes(IMFAttributes** ppAttributes)
     return S_OK;
 }
 
-// IMFMediaSource2
-STDMETHODIMP MediaSource::SetMediaType(DWORD dwStreamID, IMFMediaType* pMediaType)
-{
-    RETURN_HR_IF_NULL(E_POINTER, pMediaType);
-    winrt::slim_lock_guard lock(_lock);
-
-    return S_OK;
-}
-
 STDMETHODIMP MediaSource::GetStreamAttributes(DWORD dwStreamIdentifier, IMFAttributes** ppAttributes)
 {
     RETURN_HR_IF_NULL(E_POINTER, ppAttributes);

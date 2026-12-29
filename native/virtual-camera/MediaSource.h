@@ -25,9 +25,6 @@ public:
     STDMETHOD(GetStreamAttributes)(DWORD dwStreamIdentifier, IMFAttributes** ppAttributes);
     STDMETHOD(SetD3DManager)(IUnknown* pManager);
 
-    // IMFMediaSource2 : we don't currently use it, change IMFMediaSourceEx to IMFMediaSource2 to enable it
-    STDMETHOD(SetMediaType)(DWORD dwStreamID, IMFMediaType* pMediaType);
-
     // IMFGetService
     STDMETHOD(GetService)(REFGUID guidService, REFIID riid, LPVOID* ppvObject);
 
@@ -47,8 +44,8 @@ public:
         for (auto i = 0; i < _numStreams; i++)
         {
             auto stream = winrt::make_self<MediaStream>();
-            stream->Initialize(this, i);
-            _streams[i].attach(stream.detach()); // this is needed because of wil+winrt mumbo-jumbo, as "_streams[i] = stream.detach()" just cause one extra AddRef
+            THROW_IF_FAILED(stream->Initialize(this, i));
+            _streams[i].attach(stream.detach());
         }
     }
 

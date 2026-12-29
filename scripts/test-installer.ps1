@@ -11,5 +11,6 @@ Invoke-Setup "$PSScriptRoot\..\artifacts\LensSync-Setup.exe"
 $path = (Get-Item "$key\InprocServer32").GetValue('')
 if ($path -ne "$root\LensSync.Camera.dll" -or !(Test-Path $path)) { throw 'Wrong camera COM path' }
 if (!(Test-Path "$root\ui\index.html")) { throw 'Missing web bundle' }
+& "$PSScriptRoot\test-source.ps1"
 Invoke-Setup "$root\unins000.exe"
 if ((Test-Path $key) -or (Test-Path $path)) { throw 'Camera registration or binary remained after uninstall' }

@@ -31,7 +31,7 @@ bool FrameGenerator::ReadFrame() {
     if (!event) return false;
     if (!pipe) {
         // A local server must never be able to impersonate the Frame Server.
-        pipe.reset(CreateFileW(LR"(\\.\pipe\LensSync.Camera.v1)", GENERIC_READ | GENERIC_WRITE,
+        pipe.reset(CreateFileW(LR"(\\.\pipe\LensSync.Camera.v1)", FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE,
             0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT |
             SECURITY_ANONYMOUS, nullptr));
     }

@@ -16,7 +16,7 @@ Start by identifying whether the failure happens before the code appears, while 
 | Video continued but signaling was lost | An established stream can survive server sleep. A network change may then require fresh signaling. After a restart or expired resume window, stop both sides and pair again. Keep the phone active. |
 | No sound | Enable microphone sharing before starting the phone. Studio playback starts muted to avoid feedback. Unmute monitoring with headphones. The record button captures the incoming stream even when local monitoring is muted. |
 | Recording is missing | Stop the recording before closing. Check the same browser profile and origin under Library, then check Downloads. Storage can be blocked or evicted. Use shorter clips, download them, and free local space. WebM or MP4 support varies with the browser. |
-| No camera in a meeting app's device picker | This browser edition displays a live preview. Share the tab or window. There is no native virtual device driver in this repository. |
+| No camera in a meeting app's device picker | Use [LensSync Desktop](docs/DESKTOP_SETUP.md) and start its Windows output. In browser-only mode, share the preview tab or window. See [device checks](docs/TROUBLESHOOTING.md). |
 | 404 after refreshing a route | Set the Vercel root to `frontend` and check the rewrite. On Render, use the repository-root Dockerfile for a website. The backend-only service exposes `/api/health` and `/ws`. |
 | Service will not start | Read the first Render startup error. Ensure Java 21, the correct Docker context, one trusted HTTPS origin and a duration such as `5m`. Keep Render's assigned PORT. Check for exhausted free hours, bandwidth, build minutes or memory. |
 
