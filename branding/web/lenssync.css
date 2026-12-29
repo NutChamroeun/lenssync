@@ -1,0 +1,135 @@
+/* Scope to a host element. Use data-theme="light" or "dark" for an explicit choice. */
+.lenssync {
+  color-scheme: light dark;
+  --ls-blue: #1161ff;
+  --ls-violet: #7545ff;
+  --ls-accent: linear-gradient(105deg, var(--ls-blue), var(--ls-violet));
+  --ls-bg: #f6f8ff;
+  --ls-ink: #0a1020;
+  --ls-muted: #47526d;
+  --ls-hairline: rgb(41 69 145 / 13%);
+  --ls-glow: 7%;
+  --ls-action: #254de7;
+  --ls-action-ink: white;
+  --ls-focus-color: #6631d8;
+  --ls-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Arial, sans-serif;
+}
+
+.lenssync[data-theme="light"] { color-scheme: light; }
+.lenssync[data-theme="dark"] { color-scheme: dark; }
+
+@media (prefers-color-scheme: dark) {
+  .lenssync:not([data-theme="light"]) {
+    --ls-bg: #090e1e;
+    --ls-wordmark-filter: brightness(0) invert(1);
+    --ls-ink: #f6f8ff;
+    --ls-muted: #b3beda;
+    --ls-hairline: rgb(154 177 255 / 16%);
+    --ls-glow: 15%;
+    --ls-action: #91b6ff;
+    --ls-action-ink: #090e1e;
+    --ls-focus-color: #bdabff;
+  }
+}
+
+.lenssync[data-theme="dark"] {
+  --ls-bg: #090e1e;
+  --ls-wordmark-filter: brightness(0) invert(1);
+  --ls-ink: #f6f8ff;
+  --ls-muted: #b3beda;
+  --ls-hairline: rgb(154 177 255 / 16%);
+  --ls-glow: 15%;
+  --ls-action: #91b6ff;
+  --ls-action-ink: #090e1e;
+  --ls-focus-color: #bdabff;
+}
+
+body.lenssync { margin: 0; background: var(--ls-bg); }
+.ls-loading {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  color: var(--ls-ink);
+  font-family: var(--ls-font);
+  text-align: center;
+  background:
+    radial-gradient(ellipse 64% 83% at 23% 18%, rgb(15 107 255 / var(--ls-glow)), transparent 85%),
+    radial-gradient(ellipse 60% 83% at 83% 90%, rgb(123 64 255 / var(--ls-glow)), transparent 85%),
+    var(--ls-bg);
+}
+
+.ls-identity {
+  --ls-size: clamp(68px, 15vmin, 112px);
+  display: grid;
+  justify-items: center;
+  padding: 2.5rem 1rem;
+}
+.ls-focus {
+  width: var(--ls-size);
+  aspect-ratio: 1;
+  position: relative;
+  margin: calc(var(--ls-size) * .26) 0 calc(var(--ls-size) * .68);
+}
+.ls-focus img { display: block; width: 100%; height: auto; }
+.ls-focus::before, .ls-focus::after {
+  content: "";
+  position: absolute;
+  inset: -26%;
+  z-index: -1;
+  border-radius: 50%;
+}
+.ls-focus::before {
+  border: 1px solid var(--ls-hairline);
+  box-shadow: inset 0 0 32px rgb(84 101 240 / 7%);
+}
+.ls-focus::after {
+  inset: -21%;
+  background: repeating-conic-gradient(var(--ls-muted) 0deg 1deg, transparent 1deg 6deg);
+  opacity: .4;
+  mask: radial-gradient(closest-side, transparent 94%, black 95%);
+}
+.ls-wordmark {
+  width: calc(var(--ls-size) * 2.18);
+  font-size: 0;
+  margin: 0;
+}
+.ls-wordmark img { display: block; width: 100%; height: auto; filter: var(--ls-wordmark-filter, none); }
+.ls-identity p {
+  margin: 13px 0 0;
+  font-size: clamp(14px, 2.3vmin, 18px);
+  line-height: 1.5;
+  letter-spacing: .005em;
+  color: var(--ls-muted);
+}
+.ls-progress {
+  margin-top: clamp(32px, 6vmin, 54px);
+  width: 128px;
+  height: 3px;
+  background: var(--ls-hairline);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.ls-progress::before {
+  content: "";
+  display: block;
+  width: 55%;
+  height: 100%;
+  background: var(--ls-accent);
+  border-radius: inherit;
+  animation: ls-scan 1.45s ease-in-out infinite alternate;
+}
+@keyframes ls-scan { to { transform: translateX(82%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ls-progress::before { animation: none; width: 100%; }
+}
+@media (forced-colors: active) {
+  .ls-progress::before { background: CanvasText; }
+}
+@media (max-height: 435px) {
+  .ls-identity { padding-block: 14px; --ls-size: 58px; }
+  .ls-progress { margin-top: 22px; }
+}

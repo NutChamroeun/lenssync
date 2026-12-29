@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="LensSync">
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="4" y1="0" x2="10" y2="16">
+      <stop stop-color="#109AFF"/>
+      <stop offset=".5" stop-color="#3561FF"/>
+      <stop offset="1" stop-color="#9350FF"/>
+    </linearGradient>
+    <path id="arrow" d="M0 9A8 8 0 0 1 13.8 2.5L15 1.5L15.5 6.5L11 5L12.1 4A5.7 5.7 0 0 0 2.3 8Z"/>
+  </defs>
+  <g fill="url(#ink)">
+    <use href="#arrow"/>
+    <use href="#arrow" fill="#784AFF" transform="rotate(180 8 8)"/>
+    <path d="M5 5.5L7.5 4.5V9H11.5L10.5 11.5H5Z"/>
+  </g>
+  <circle cx="10" cy="6.8" r="1.45" fill="#1786FF"/>
+</svg>

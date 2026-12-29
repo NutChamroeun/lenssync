@@ -1,0 +1,15 @@
+{
+  "name": "LensSync",
+  "tagline": "Your phone. Your webcam. Anywhere.",
+  "directory": "LensSync",
+  "repository": "lenssync",
+  "frontendPackage": "lenssync-frontend",
+  "backendArtifact": "lenssync-backend",
+  "javaPackage": "com.lenssync",
+  "desktop": "LensSync Desktop",
+  "camera": "LensSync Virtual Camera",
+  "microphone": "LensSync Virtual Microphone",
+  "windowsInstaller": "LensSync-Setup.exe",
+  "envPrefix": "LENSSYNC_",
+  "dockerServicePrefix": "lenssync-"
+}
