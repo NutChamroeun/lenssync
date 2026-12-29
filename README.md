@@ -6,7 +6,7 @@
 
 LensSync streams a phone camera and optional microphone to a browser. Open the studio on your computer, scan its single-use QR code with your own phone and tap **Start camera**. Record clips and take snapshots with the studio controls. The Library stores them on that browser and offers local downloads.
 
-The web app is for personal use. It can share a preview through tab or window sharing. This release does not include a native desktop installer or system-wide virtual devices.
+The [Windows preview](docs/DESKTOP_SETUP.md) adds a WebView2 host and an experimental x64 DirectShow output. Audio routing needs a separate virtual cable. See [mobile setup](docs/MOBILE_SETUP.md), [pairing](docs/QR_SCANNER_GUIDE.md), [build instructions](docs/BUILD_FROM_SOURCE.md) and [signing requirements](docs/DRIVER_SIGNING.md).
 
 ## Choose a setup
 
@@ -56,3 +56,10 @@ python3 scripts/check-deployments.py
 ```
 
 For container builds and HTTP and WebSocket probes, follow [local container verification](RENDER_DEPLOYMENT.md#local-container-verification). [Troubleshooting](TROUBLESHOOTING.md) covers common connection and hosting failures. [Branding](BRANDING.md) contains the naming conventions, SVG assets and optional source migration utility.
+
+## Windows and mobile preview guides
+
+- [Installation and removal](docs/WINDOWS_INSTALLATION.md)
+- [Virtual camera](docs/VIRTUAL_CAMERA_GUIDE.md) and [microphone routing](docs/VIRTUAL_MICROPHONE_GUIDE.md)
+- [Google Meet](docs/GOOGLE_MEET_SETUP.md) and [Zoom](docs/ZOOM_SETUP.md)
+- [Device troubleshooting](docs/TROUBLESHOOTING.md) and [verification results](docs/VERIFICATION.md)
