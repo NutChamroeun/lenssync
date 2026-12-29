@@ -41,6 +41,7 @@ export class Link {
       this.handshake = setTimeout(() => socket.close(), 10000)
       socket.onopen = () => {
         if (this.token) this.send({ type: 'resume', token: this.token })
+        else if (this.camera && this.ticket.length === 8) this.send({ type: 'manual', code: this.ticket })
         else if (this.camera) this.send({ type: 'join', ticket: this.ticket })
         else this.send({ type: 'create' })
       }
@@ -89,6 +90,17 @@ export class Link {
 
   async receive(data) {
     switch (data.type) {
+      case 'confirm':
+        if (this.camera) {
+          clearTimeout(this.handshake)
+          this.handshake = setTimeout(() => this.finish(expired), 31000)
+          this.update({ challenge: data.challenge })
+        } else
+          this.update({
+            challenge: data.challenge,
+            approve: () => this.send({ type: 'approve', id: data.id }),
+          })
+        return
       case 'session':
       case 'bound':
         clearTimeout(this.handshake)
@@ -97,9 +109,14 @@ export class Link {
         this.token = data.token
         this.stun = data.stun
         if (data.ticket) {
-          this.update({ phase: 'waiting', ticket: data.ticket, until: Date.now() + data.ttl })
+          this.update({
+            phase: 'waiting',
+            code: data.code,
+            ticket: data.ticket,
+            until: Date.now() + data.ttl,
+          })
         } else {
-          this.update({ phase: 'connecting', ticket: null })
+          this.update({ phase: 'connecting', challenge: null, ticket: null })
           this.watch(30000)
         }
         return
@@ -163,6 +180,25 @@ export class Link {
         this.retryTimer = null
         this.restarts = 0
         this.update({ phase: 'live' })
+        if (!this.camera && !this.sample) {
+          this.sample = setInterval(async () => {
+            try {
+              const stats = await pc.getStats()
+              if (this.done) return
+              const patch = {}
+              stats.forEach((r) => {
+                if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null)
+                  patch.rtt = Math.round(r.currentRoundTripTime * 1000)
+                if (r.type !== 'inbound-rtp') return
+                if (r.kind === 'video') patch.fps = r.framesPerSecond
+                if (r.kind === 'audio') patch.audio = r.audioLevel
+              })
+              this.update(patch)
+            } catch {
+              /* Stats are optional during ICE recovery. */
+            }
+          }, 1000)
+        }
       } else if (['failed', 'disconnected'].includes(pc.connectionState)) {
         this.update({ phase: 'reconnecting' })
         this.watch(pc.connectionState === 'failed' ? 500 : 4000)
@@ -171,6 +207,9 @@ export class Link {
     const useChannel = (channel) => {
       this.channel = channel
       channel.onmessage = ({ data }) => {
+        if (typeof data !== 'string' || data.length > 256) return
+        if (!this.camera && /^battery:(100|[0-9]{1,2})$/.test(data))
+          this.update({ battery: Number(data.slice(8)) })
         if (data === 'end') this.finish('The other device ended the session.', 'ended')
       }
     }
@@ -214,8 +253,7 @@ export class Link {
     if (this.done || this.pc?.connectionState === 'connected') return
     if (!this.socket) return this.retry()
     if (!this.ready) {
-      if (++this.restarts > 4)
-        return this.finish('Your peer went offline. Reopen the studio and pair again.')
+      if (++this.restarts > 4) return this.finish('Your peer went offline. Reopen the studio and pair again.')
       return this.watch(8000)
     }
     if (++this.restarts > 2) return this.failIce()
@@ -252,6 +290,7 @@ export class Link {
   close() {
     if (this.done) return
     this.done = true
+    clearInterval(this.sample)
     clearTimeout(this.handshake)
     clearTimeout(this.watchdog)
     clearTimeout(this.retryTimer)

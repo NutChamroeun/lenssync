@@ -76,6 +76,22 @@ class SignalingTest {
         verify(studio.ws).close();
     }
 
+    @Test void manualNeedsHostAndConsumesQr() throws Exception {
+        Device host = new Device("host"), phone = new Device("phone");
+        String ticket = host.create();
+        String code = host.inbox.getFirst().path("code").asText();
+        phone.send(json.writeValueAsString(java.util.Map.of("type","manual","code",code)));
+        assertEquals("confirm", phone.type());
+        assertEquals(host.inbox.getLast().get("challenge"), phone.inbox.getLast().get("challenge"));
+        host.send("{\"type\":\"approve\",\"id\":\"wrong\"}");
+        assertEquals("confirm", phone.type());
+        host.send(json.writeValueAsString(java.util.Map.of("type","approve","id",host.inbox.getLast().get("id"))));
+        assertEquals("ready", phone.type());
+        Device replay = new Device("replay");
+        replay.join(ticket);
+        assertEquals("error", replay.type());
+    }
+
     @Test void requiresOneTrustedOrigin() {
         assertEquals("https://example.com", WebConfig.validateOrigin("https://example.com/"));
         assertEquals("http://localhost:5173", WebConfig.validateOrigin("http://localhost:5173"));

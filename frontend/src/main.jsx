@@ -42,9 +42,17 @@ function preferredTheme() {
   return matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-const phone = location.pathname.replace(/\/$/, '') === '/camera'
+import { Mobile } from './mobile'
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('/sw.js').catch(() => {})
+const phone =
+  (location.pathname === '/' &&
+    !new URLSearchParams(location.search).has('studio') &&
+    (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
+      matchMedia('(pointer: coarse) and (max-width: 900px)').matches)) ||
+  location.pathname.replace(/\/$/, '') === '/camera'
 // Link secrets never go into request URLs, web storage, logs or routing state.
-const ticket = phone ? location.hash.slice(1) : ''
+const initial = phone && location.pathname.startsWith('/camera') ? location.hash.slice(1) : ''
 if (phone) {
   history.replaceState(null, '', '/camera')
   document.title = 'Phone camera — LensSync'
@@ -101,12 +109,11 @@ function Settings({ turn, setTurn, close, active }) {
   return (
     <form className="stack" onSubmit={save} autoComplete="off">
       <p>
-        LensSync tries a direct connection first. For restricted networks, enter an authenticated TURN
-        relay you trust on each device. Relays can incur bandwidth charges.
+        LensSync tries a direct connection first. For restricted networks, enter an authenticated TURN relay
+        you trust on each device. Relays can incur bandwidth charges.
       </p>
       <label>
-        TURN server{' '}
-        <input name="urls" placeholder="turns:relay.example.org:5349" defaultValue={turn?.urls} />
+        TURN server <input name="urls" placeholder="turns:relay.example.org:5349" defaultValue={turn?.urls} />
       </label>
       <label>
         Username <input name="username" defaultValue={turn?.username} />
@@ -135,23 +142,23 @@ function Help() {
     <div className="stack help">
       <b>1. Open the studio on your computer</b>
       <p>
-        Use the deployed HTTPS site or a Quick Tunnel. A localhost link only works on the device that
-        opened it.
+        Use the deployed HTTPS site or a Quick Tunnel. A localhost link only works on the device that opened
+        it.
       </p>
       <b>2. Scan with your phone</b>
       <p>
-        Use your phone’s camera or send the private link to yourself. Only open links from your own
+        Tap Scan QR Code on this site or send the private link to yourself. Only open links from your own
         studio. Choose your camera, then tap Start camera and allow access.
       </p>
+      <p>Install from Chrome’s menu on Android or Share → Add to Home Screen in Safari on iPhone.</p>
       <b>3. Keep the phone page open</b>
       <p>
-        View the stream here. Use the snapshot or record button to save to this browser. Download
-        important files before clearing site data.
+        View the stream here. Use the snapshot or record button to save to this browser. Download important
+        files before clearing site data.
       </p>
       <b>Using a meeting app?</b>
       <p>
-        Share the preview window or tab. A browser cannot install a system-wide virtual camera or
-        microphone.
+        Share the preview window or tab. A browser cannot install a system-wide virtual camera or microphone.
       </p>
     </div>
   )
@@ -206,6 +213,26 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
           <div>
             Microphone <b>{stream?.getAudioTracks().length ? 'Enabled' : 'Off'}</b>
           </div>
+          {state.fps != null && (
+            <div>
+              Frame rate <b>{state.fps} fps</b>
+            </div>
+          )}
+          {state.rtt != null && (
+            <div>
+              Network RTT <b>{state.rtt} ms</b>
+            </div>
+          )}
+          {state.audio != null && (
+            <div>
+              Audio level <meter min="0" max="1" value={state.audio} />
+            </div>
+          )}
+          {state.battery != null && (
+            <div>
+              Phone battery <b>{state.battery}%</b>
+            </div>
+          )}
           <div>
             Connection <b>WebRTC</b>
           </div>
@@ -274,19 +301,23 @@ function Pairing({ state, reset, disconnect, notify, stream }) {
         Expires in <b>{clock(seconds)}</b>
         <Button title="Refresh pairing code" icon={RefreshCw} onClick={reset} />
       </div>
+      {state.code && (
+        <p>
+          Manual code <strong>{state.code}</strong>
+        </p>
+      )}
+      {state.challenge && (
+        <button className="primary" onClick={state.approve}>
+          Approve only if phone shows {state.challenge}
+        </button>
+      )}
       <div className="or">or</div>
       <button className="primary" onClick={copy}>
         {copied ? <Check /> : <Link2 />}
         {copied ? 'Link copied' : 'Copy pairing link'}
       </button>
       {manual && (
-        <input
-          aria-label="Pairing link"
-          value={link}
-          readOnly
-          onFocus={(e) => e.target.select()}
-          autoFocus
-        />
+        <input aria-label="Pairing link" value={link} readOnly onFocus={(e) => e.target.select()} autoFocus />
       )}
     </aside>
   )
@@ -307,6 +338,7 @@ function Studio({
 }) {
   const [mirror, setMirror] = useState(false)
   const [muted, setMuted] = useState(true)
+  const [hidden, hide] = useState(false)
   const [wide, setWide] = useState(false)
   const screen = useRef()
   const live = state.phase === 'live' && stream
@@ -314,6 +346,7 @@ function Studio({
   useEffect(() => {
     video.current.srcObject = stream
     if (!stream) {
+      hide(false)
       setMuted(true)
       setWide(false)
     }
@@ -335,6 +368,11 @@ function Studio({
       <div hidden={library}>
         <div className="row page-title">
           <h1>Camera studio</h1>
+          {live && (
+            <button className="secondary" onClick={() => hide(!hidden)}>
+              {hidden ? 'Show' : 'Hide'} preview
+            </button>
+          )}
           <button className="secondary" onClick={settings}>
             <Settings2 />
             Settings
@@ -348,7 +386,7 @@ function Studio({
                 muted={muted}
                 ref={video}
                 playsInline
-                hidden={!stream}
+                hidden={!stream || hidden}
                 style={{ transform: mirror ? 'scaleX(-1)' : '' }}
               />
               {!stream && (
@@ -418,17 +456,15 @@ function Studio({
             <ArrowRight size={16} />
           </button>
         </div>
-        <Library
-          items={library ? caps.items : caps.items.slice(0, 3)}
-          remove={caps.remove}
-          open={open}
-        />
+        <Library items={library ? caps.items : caps.items.slice(0, 3)} remove={caps.remove} open={open} />
       </section>
     </main>
   )
 }
 
 function App() {
+  const [ticket, setTicket] = useState(initial)
+  const [scan, setScan] = useState(false)
   const [dark, setDark] = useState(preferredTheme)
   const [modal, setModal] = useState(null)
   const [turn, setTurn] = useState(null)
@@ -522,6 +558,12 @@ function App() {
             </nav>
           )}
           <div className="tools">
+            {!phone && (
+              <Button title="Phone mode" icon={Smartphone} onClick={() => location.assign('/camera')} />
+            )}
+            {phone && !ticket && (
+              <Button title="Scan QR Code" icon={ScanLine} onClick={() => setScan(true)} />
+            )}
             <Button title="How it works" icon={CircleHelp} onClick={() => setModal('How it works')} />
             <Button
               title={dark ? 'Light mode' : 'Dark mode'}
@@ -533,7 +575,11 @@ function App() {
         </div>
       </header>
       {phone ? (
-        <CameraPage {...{ ticket, turn, notify, settings }} />
+        ticket ? (
+          <CameraPage {...{ ticket, turn, notify, settings }} />
+        ) : (
+          <Mobile scan={scan} setScan={setScan} accept={setTicket} />
+        )
       ) : (
         <Studio
           {...{

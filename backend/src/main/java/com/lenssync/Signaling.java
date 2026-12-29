@@ -49,6 +49,10 @@ public class Signaling extends TextWebSocketHandler {
     private final class Room {
         final Seat studio = new Seat(this), camera = new Seat(this);
         String ticket = secret();
+        String code;
+        int requests;
+        Client pending;
+        String approval;
         long expires = System.currentTimeMillis() + lifetime;
     }
 
@@ -65,6 +69,7 @@ public class Signaling extends TextWebSocketHandler {
         final long opened = System.currentTimeMillis();
         long window = opened;
         int messages;
+        long deadline = opened + 12_000;
         Seat seat;
         Client(WebSocketSession session) {
             socket = new ConcurrentWebSocketSessionDecorator(session, 5000, 128 * 1024);
@@ -110,6 +115,21 @@ public class Signaling extends TextWebSocketHandler {
         deliver(out);
     }
 
+    // Bounded across socket churn, even behind a shared reverse proxy.
+    private final Map<String,Integer> attempts = new HashMap<>();
+    private long resetAt;
+    private int total;
+    private boolean allowed(Client c, long now) {
+        if (now >= resetAt) {
+            attempts.clear();
+            total = 0;
+            resetAt = now + 60_000;
+        }
+        var address = c.socket.getRemoteAddress();
+        String key = address == null ? "unknown" : address.getHostString();
+        return ++total <= 60 && attempts.merge(key, 1, Integer::sum) <= 5;
+    }
+
     private void dispatch(Client c, JsonNode data, long now, List<Delivery> out) {
         String type = data.path("type").asText();
         if (c.seat != null) {
@@ -119,6 +139,17 @@ public class Signaling extends TextWebSocketHandler {
                 return;
             }
             boolean camera = seat == seat.room.camera;
+            if (!camera && type.equals("approve")) {
+                Room room = seat.room;
+                Client phone = room.pending;
+                if (phone != null && data.path("id").asText().equals(room.approval)
+                        && room.ticket != null && now < phone.deadline && now < room.expires
+                        && clients.get(phone.socket.getId()) == phone && phone.seat == null) {
+                    room.pending = null;
+                    dispatch(phone, json.createObjectNode().put("type","join").put("ticket",room.ticket), now, out);
+                }
+                return;
+            }
             boolean valid = switch (type) {
                 case "offer" -> camera && data.path("sdp").isTextual();
                 case "answer" -> !camera && data.path("sdp").isTextual();
@@ -133,12 +164,33 @@ public class Signaling extends TextWebSocketHandler {
 
         Seat seat;
         switch (type) {
+            case "manual" -> {
+                String code = data.path("code").asText();
+                Room room = allowed(c, now) && code.matches("[0-9]{8}") ?
+                        rooms.stream().filter(r -> code.equals(r.code)).findFirst().orElse(null) : null;
+                if (room == null || room.ticket == null || now >= room.expires ||
+                        room.studio.client == null || ++room.requests > 3 ||
+                        (room.pending != null && now < room.pending.deadline && room.pending.socket.isOpen())) {
+                    reject(c, "expired", out);
+                    return;
+                }
+                room.pending = c;
+                room.approval = secret();
+                c.deadline = Math.min(now + 30_000, room.expires);
+                String challenge = Integer.toString(100000 + random.nextInt(900000));
+                out.add(new Delivery(c, Map.of("type","confirm","challenge",challenge)));
+                out.add(new Delivery(room.studio.client, Map.of("type","confirm","challenge",challenge,"id",room.approval)));
+                return;
+            }
             case "create" -> {
                 if (rooms.size() >= MAX_ROOMS) {
                     reject(c, "busy", out);
                     return;
                 }
                 Room room = new Room();
+                do {
+                    room.code = Integer.toString(10000000 + random.nextInt(90000000));
+                } while (rooms.stream().anyMatch(r -> room.code.equals(r.code)));
                 rooms.add(room);
                 tickets.put(room.ticket, room);
                 seat = room.studio;
@@ -180,7 +232,7 @@ public class Signaling extends TextWebSocketHandler {
         Room room = seat.room;
         if (room.ticket != null) {
             out.add(new Delivery(c, Map.of("type", "session", "token", seat.token,
-                    "ticket", room.ticket, "ttl", room.expires - now, "stun", stun)));
+                    "code", room.code, "ticket", room.ticket, "ttl", room.expires - now, "stun", stun)));
         } else {
             out.add(new Delivery(c, Map.of("type", "bound", "token", seat.token, "stun", stun)));
             if (seat.peer().client != null) {
@@ -233,7 +285,7 @@ public class Signaling extends TextWebSocketHandler {
                 if (room.expires <= now) end(room, "expired", out);
             }
             for (Client client : clients.values()) {
-                if (client.seat == null && now - client.opened > 12_000) reject(client, "invalid", out);
+                if (client.seat == null && now >= client.deadline) reject(client, "invalid", out);
             }
         }
         deliver(out);

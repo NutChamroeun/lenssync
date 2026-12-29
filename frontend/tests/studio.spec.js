@@ -41,9 +41,7 @@ test('two browsers, QR, real WebRTC, one-use link, local media and disconnect', 
   await phone.getByRole('checkbox').check()
   await phone.getByText('Start camera').click()
   await expect(page.getByText('Phone connected')).toBeVisible()
-  await expect
-    .poll(() => page.locator('.monitor video').evaluate((el) => el.videoWidth))
-    .toBeGreaterThan(0)
+  await expect.poll(() => page.locator('.monitor video').evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
   await expect(page.getByTitle('Hear microphone')).toBeEnabled()
   const replay = await browser.newPage()
   await replay.goto(link)
@@ -135,8 +133,7 @@ test('no viable ICE path surfaces the TURN guidance and stops the camera', async
         }
       }
       const timeout = window.setTimeout
-      window.setTimeout = (job, ms, ...args) =>
-        timeout(job, [16000, 18000].includes(ms) ? 950 : ms, ...args)
+      window.setTimeout = (job, ms, ...args) => timeout(job, [16000, 18000].includes(ms) ? 950 : ms, ...args)
     })
   }
   await page.goto('/')
@@ -145,4 +142,67 @@ test('no viable ICE path surfaces the TURN guidance and stops the camera', async
   for (const tab of [page, phone]) await expect(tab.getByText(/authenticated TURN/)).toBeVisible()
   await expect.poll(() => phone.evaluate(() => window.pc?.connectionState)).toBe('closed')
   await phone.close()
+})
+
+test('mobile home avoids sessions and decodes studio pixels before consent', async ({ page, browser }) => {
+  await page.goto('/')
+  await readQR(page)
+  const png = (await page.locator('.qr').screenshot()).toString('base64')
+  const phone = await browser.newPage({ userAgent: 'iPhone Mobile', viewport: { width: 390, height: 844 } })
+  let sessions = 0
+  phone.on('websocket', (s) => {
+    if (s.url().endsWith('/ws')) sessions++
+  })
+  await phone.addInitScript((data) => {
+    delete window.BarcodeDetector
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 480
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + data
+      await img.decode()
+      const draw = () => c.getContext('2d').drawImage(img, 0, 0, 480, 480)
+      draw()
+      const media = c.captureStream(10)
+      window.scanner = media.getTracks()[0]
+      setTimeout(draw, 100)
+      return media
+    }
+  }, png)
+  await phone.goto('/')
+  await phone.locator('main').getByText('Scan QR Code').click()
+  await expect(phone.getByText('Start camera')).toBeVisible()
+  expect(await phone.evaluate(() => window.scanner.readyState)).toBe('ended')
+  expect(sessions).toBe(0)
+  await phone.close()
+})
+
+test('manual link requires matching confirmation', async ({ page, browser }) => {
+  await page.goto('/')
+  const code = await page.locator('.pairing strong').innerText()
+  const phone = await browser.newPage()
+  await phone.goto('/camera')
+  await phone.getByLabel('Code or pairing link').fill(code)
+  await phone.getByText('Continue').click()
+  await phone.getByText('Start camera').click()
+  const approve = page.getByText(/Approve only/)
+  const digits = (await approve.innerText()).slice(-6)
+  await expect(phone.getByText(new RegExp(digits))).toBeVisible()
+  await approve.click()
+  await expect(approve).toHaveCount(0)
+  await phone.close()
+})
+
+test('scanner handles denied permission and untrusted pasted URLs', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+  })
+  await page.goto('/camera')
+  await page.locator('main').getByText('Scan QR Code').click()
+  await expect(page.getByRole('alert')).toContainText('Allow camera')
+  await page.getByText('Cancel').click()
+  await page.getByLabel('Code or pairing link').fill('https://other.example/camera#' + 'x'.repeat(43))
+  await page.getByText('Continue').click()
+  await expect(page.getByRole('alert')).toContainText('from this site')
+  await expect(page).toHaveURL(/\/camera$/)
 })

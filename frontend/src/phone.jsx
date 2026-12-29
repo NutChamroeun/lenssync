@@ -2,15 +2,17 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Camera, Mic, MicOff, SwitchCamera, Video, ShieldCheck, CameraOff } from 'lucide-react'
 import { Link } from './link.js'
 
-const constraints = (side, quality) => ({
+import { Telemetry } from './telemetry'
+const constraints = (side, quality, fps) => ({
   facingMode: { ideal: side },
   width: { ideal: Math.round((quality * 16) / 9) },
   height: { ideal: quality },
-  frameRate: { ideal: 30 },
+  frameRate: { ideal: fps },
 })
 
 export default function CameraPage({ ticket, turn, notify }) {
-  const valid = /^[\w-]{43}$/.test(ticket)
+  const [fps, setFps] = useState(30)
+  const valid = /^\d{8}$/.test(ticket) || /^[\w-]{43}$/.test(ticket)
   const [state, setState] = useState({ phase: 'idle' })
   const [side, setSide] = useState('environment')
   const [mic, setMic] = useState(false)
@@ -49,7 +51,7 @@ export default function CameraPage({ ticket, turn, notify }) {
     setState({ phase: 'permission' })
     try {
       const media = await navigator.mediaDevices.getUserMedia({
-        video: constraints(side, quality),
+        video: constraints(side, quality, fps),
         audio: mic,
       })
       if (current !== request.current) return media.getTracks().forEach((t) => t.stop())
@@ -81,11 +83,12 @@ export default function CameraPage({ ticket, turn, notify }) {
     setFlipping(true)
     try {
       const media = await navigator.mediaDevices.getUserMedia({
-        video: { ...constraints(next, quality), facingMode: { exact: next } },
+        video: { ...constraints(next, quality, fps), facingMode: { exact: next } },
         audio: false,
       })
       track = media.getVideoTracks()[0]
       if (current !== request.current || link.current.done) return track.stop()
+      track.enabled = old.enabled
       await link.current.replaceVideo(track)
       if (link.current.done) return track.stop()
       old.onended = null
@@ -127,11 +130,13 @@ export default function CameraPage({ ticket, turn, notify }) {
             </span>
           </section>
           <p>
-            {live
-              ? 'Keep this screen open while sharing.'
-              : state.attempt
-                ? 'Waking the server. This can take a minute.'
-                : 'Connecting to your studio…'}
+            {state.challenge
+              ? 'Confirm ' + state.challenge + ' on your computer'
+              : live
+                ? 'Keep this screen open while sharing.'
+                : state.attempt
+                  ? 'Waking the server. This can take a minute.'
+                  : 'Connecting to your studio…'}
           </p>
           <div className="group">
             <button className="icon" disabled={!mic} aria-label="Toggle microphone" onClick={toggleMic}>
@@ -145,6 +150,7 @@ export default function CameraPage({ ticket, turn, notify }) {
               <SwitchCamera />
             </button>
           </div>
+          <Telemetry {...{ stream, link, video, quality, setQuality, side, fps, notify }} />
         </>
       ) : (
         <section className="card stack">
@@ -157,9 +163,7 @@ export default function CameraPage({ ticket, turn, notify }) {
             <p>Scan a new QR code from the LensSync studio on your computer.</p>
           ) : state.phase === 'idle' ? (
             <>
-              <p>
-                Only start if you scanned your own computer. That device can view and record your stream.
-              </p>
+              <p>Only start if you scanned your own computer. That device can view and record your stream.</p>
               <label>
                 Camera
                 <select value={side} onChange={(e) => setSide(e.target.value)}>
@@ -173,6 +177,14 @@ export default function CameraPage({ ticket, turn, notify }) {
                   <option value="480">480p</option>
                   <option value="720">720p HD</option>
                   <option value="1080">1080p Full HD</option>
+                  <option value="2160">4K if supported</option>
+                </select>
+              </label>
+              <label>
+                Preferred frame rate
+                <select value={fps} onChange={(e) => setFps(+e.target.value)}>
+                  <option value="30">30 fps</option>
+                  <option value="60">60 fps</option>
                 </select>
               </label>
               <label className="row">
@@ -192,6 +204,7 @@ export default function CameraPage({ ticket, turn, notify }) {
               </button>
             </>
           ) : null}
+          <a href="/camera">Back to pairing</a>
           <small>
             <ShieldCheck size={16} />
             Encrypted WebRTC video
