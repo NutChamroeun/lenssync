@@ -11,6 +11,15 @@ Invoke-Setup "$PSScriptRoot\..\artifacts\LensSync-Setup.exe"
 $path = (Get-Item "$key\InprocServer32").GetValue('')
 if ($path -ne "$root\LensSync.Camera.dll" -or !(Test-Path $path)) { throw 'Wrong camera COM path' }
 if (!(Test-Path "$root\ui\index.html")) { throw 'Missing web bundle' }
+$desktop = Start-Process -FilePath "$root\LensSync.Desktop.exe" -PassThru
+if (!$desktop.WaitForInputIdle(15000)) { throw 'No WPF message loop' }
+Start-Sleep -Seconds 2
+$desktop.Refresh()
+if ($desktop.HasExited -or $desktop.MainWindowTitle -ne 'LensSync Desktop') { throw 'Desktop window did not open' }
+if (!$desktop.CloseMainWindow() -or !$desktop.WaitForExit(12000) -or $desktop.ExitCode -ne 0) {
+    throw 'Desktop did not exit cleanly'
+}
+Write-Output 'Verified application first-run window and normal close'
 & "$PSScriptRoot\test-source.ps1"
 Invoke-Setup "$root\unins000.exe"
 if ((Test-Path $key) -or (Test-Path $path)) { throw 'Camera registration or binary remained after uninstall' }

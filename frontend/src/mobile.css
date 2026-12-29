@@ -347,6 +347,10 @@ header {
 .telemetry .live {
   color: #65fac6;
 }
+.broadcast .adjust {
+  max-height: max(120px, calc(100dvh - 390px));
+  overflow-y: auto;
+}
 .broadcast-tools {
   max-width: 450px;
   width: 100%;
@@ -392,7 +396,7 @@ input[type='range'] {
   .broadcast {
     flex-direction: row;
     gap: 8px;
-    padding-block: 10px;
+    padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
   }
   .broadcast-tools {
     width: 260px;
@@ -400,15 +404,20 @@ input[type='range'] {
   }
   .broadcast .adjust {
     position: absolute;
-    top: 12px;
-    left: 20px;
-    max-width: 45%;
-    max-height: 95%;
+    top: max(55px, calc(env(safe-area-inset-top) + 45px));
+    left: max(18px, env(safe-area-inset-left));
+    max-width: 46%;
+    max-height: calc(100% - 65px - env(safe-area-inset-bottom));
     overflow: auto;
     z-index: 2;
   }
   .telemetry {
     align-content: start;
+    max-width: 45%;
+    overflow-wrap: anywhere;
+  }
+  .broadcast:has(.adjust) .telemetry :is(b, small) {
+    visibility: hidden;
   }
 }
 .live-panel .bubble {

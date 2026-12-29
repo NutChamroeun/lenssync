@@ -22,6 +22,34 @@ public partial class MainWindow : Window
     private Receiver? receiver;
     private WebView2? web;
     private Studio? current;
+    private WindowState previousState;
+    private bool fullScreen;
+
+    private void Live(bool active)
+    {
+        tray.Text = active ? "LensSync Desktop • LIVE" : "LensSync Desktop";
+        Title = tray.Text;
+    }
+
+    private void FullScreen(bool enter)
+    {
+        if (enter == fullScreen) return;
+        fullScreen = enter;
+        if (enter)
+        {
+            previousState = WindowState;
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = previousState;
+        }
+    }
 
     public MainWindow()
     {
@@ -55,7 +83,7 @@ public partial class MainWindow : Window
     private void Restore()
     {
         Show();
-        WindowState = WindowState.Normal;
+        WindowState = fullScreen ? WindowState.Maximized : WindowState.Normal;
         Activate();
     }
 
@@ -100,7 +128,9 @@ public partial class MainWindow : Window
             web = new WebView2();
             Browser.Content = web;
             await web.EnsureCoreWebView2Async(env);
-            receiver = new Receiver(web.CoreWebView2, studio, Configure);
+            var core = web.CoreWebView2;
+            core.ContainsFullScreenElementChanged += (_, _) => FullScreen(core.ContainsFullScreenElement);
+            receiver = new Receiver(core, studio, Configure, Live);
             await receiver.Open();
             current = studio;
             Browser.Visibility = Visibility.Visible;
@@ -115,6 +145,8 @@ public partial class MainWindow : Window
 
     private void CloseStudio()
     {
+        Live(false);
+        FullScreen(false);
         current = null;
         receiver?.Dispose();
         receiver = null;

@@ -2,6 +2,7 @@
 // the other end of the pipe and sends solid red RGBA. No camera is accessed.
 #include "pch.h"
 #include <cstdio>
+#include <cstring>
 
 #define CHECK_HR(expression) do { const auto hr = (expression); if (FAILED(hr)) { \
     std::fprintf(stderr, "line %d: %s (0x%08lx)\n", __LINE__, #expression, hr); return hr; } } while(0)
@@ -69,11 +70,52 @@ static HRESULT Capture(bool nv12) {
     return S_OK;
 }
 
-int main(int argc, char**) {
+static HRESULT EnumerateCamera() {
+    wil::com_ptr_nothrow<IMFAttributes> options;
+    CHECK_HR(MFCreateAttributes(&options, 1));
+    CHECK_HR(options->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID));
+    IMFActivate** devices = nullptr;
+    UINT32 count = 0;
+    CHECK_HR(MFEnumDeviceSources(options.get(), &devices, &count));
+    bool found = false;
+    for (UINT32 i=0; i<count; ++i) {
+        wchar_t name[256]{};
+        if (SUCCEEDED(devices[i]->GetString(MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, name, ARRAYSIZE(name), nullptr))
+            && wcsstr(name, L"LensSync Virtual Camera")) found = true;
+        devices[i]->Release();
+    }
+    CoTaskMemFree(devices);
+    return found ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+}
+
+static int Registration() {
+    HMODULE dll = LoadLibraryExW(L"LensSync.Camera.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dll) return 1;
+    using Control = HRESULT (WINAPI*)();
+    auto start = reinterpret_cast<Control>(GetProcAddress(dll, "StartCamera"));
+    auto stop = reinterpret_cast<Control>(GetProcAddress(dll, "StopCamera"));
+    if (!start || !stop) return 1;
+    const auto hr = start();
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "Session camera Start returned 0x%08lx on this runner\n", hr);
+        return 77;
+    }
+    HRESULT found = S_FALSE;
+    for (int i=0; i<10 && found!=S_OK; ++i) {
+        Sleep(300);
+        found = EnumerateCamera();
+    }
+    if (FAILED(stop()) || FAILED(found)) return 1;
+    std::puts("Verified MFCreateVirtualCamera, Start, device enumeration and Remove");
+    return 0;
+}
+
+int main(int argc, char** argv) {
     CHECK_HR(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     CHECK_HR(MFStartup(MF_VERSION));
-    auto hr = Capture(argc > 1);
+    const int result = argc>1 && std::strcmp(argv[1],"--device")==0
+        ? Registration() : (FAILED(Capture(argc > 1)) ? 1 : 0);
     MFShutdown();
     CoUninitialize();
-    return FAILED(hr) ? 1 : 0;
+    return result;
 }

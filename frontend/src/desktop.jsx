@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Video, Mic, MicOff, SwitchCamera, Zap, Focus } from 'lucide-react'
-import worklet from './pcm-worklet.js?url'
+import worklet from './pcm-worklet.js?url&no-inline'
 
 export const desktop = window.chrome?.webview && window.lensSync
 const host = desktop && window.chrome.webview
@@ -174,6 +174,7 @@ export function Outputs({ stream, mirror, rotation, notify }) {
       host.removeEventListener('message', receive)
       host.removeEventListener('sharedbufferreceived', shared)
       audio.current?.close()
+      audio.current = null
       post('stop')
     }
   }, [])

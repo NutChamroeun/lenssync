@@ -7,7 +7,7 @@ namespace LensSync.WebRTC;
 
 // All receiver code is bundled under Program Files. Only health and WebSocket
 // traffic go to the user's server. Never grant the host bridge to a remote page.
-public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure) : IDisposable
+public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure, Action<bool> live) : IDisposable
 {
     private Camera? camera;
     private Cable? mic;
@@ -38,7 +38,7 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure)
         view.NavigationStarting += (_, e) => { e.Cancel = !studio.IsPage(e.Uri); if (!e.Cancel) Stop(); };
         view.NewWindowRequested += (_, e) => e.Handled = true;
         view.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-        view.ProcessFailed += (_, _) => Stop();
+        view.ProcessFailed += (_, _) => { live(false); Stop(); };
         view.WebMessageReceived += Message;
         string config = JsonSerializer.Serialize(new { name = studio.Name, server = studio.Server });
         await view.AddScriptToExecuteOnDocumentCreatedAsync("window.lensSync=Object.freeze(" + config + ");");
@@ -52,7 +52,7 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure)
             url == "wss" + studio.Server[5..] + "/ws" || url.StartsWith("blob:" + studio.Site + "/")) return;
         if (files.TryGetValue(url, out var file))
         {
-            var policy = "default-src 'self'; script-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+            var policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' blob: data:; media-src blob:; frame-src 'none'; object-src 'none'; " +
                 "connect-src " + studio.Server + " wss" + studio.Server[5..];
             e.Response = view.Environment.CreateWebResourceResponse(File.OpenRead(file), 200, "OK",
@@ -72,6 +72,7 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure)
             var root = doc.RootElement;
             switch (root.GetProperty("type").GetString())
             {
+                case "live": live(root.GetProperty("data").GetBoolean()); break;
                 case "configure": configure(); break;
                 case "devices": Send(new { type = "devices", devices = Cable.Devices() }); break;
                 case "cameraOn": camera ??= new Camera(view); break;
@@ -94,7 +95,11 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure)
 
     private void StopMic() { var old = mic; mic = null; old?.Dispose(); }
     private void StopCamera() { var old = camera; camera = null; old?.Dispose(); }
-    public void Stop() { try { StopMic(); } finally { StopCamera(); } }
+    public void Stop()
+    {
+        try { StopMic(); }
+        finally { StopCamera(); }
+    }
     public void Dispose()
     {
         view.WebMessageReceived -= Message;

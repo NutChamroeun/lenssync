@@ -574,6 +574,9 @@ function App() {
     link.current?.finish('Create a fresh code to start again.', 'ended')
   }
   useEffect(() => {
+    if (desktop) post('live', Boolean(stream))
+  }, [stream])
+  useEffect(() => {
     if (phone) return
     if (!library) reset()
     const onPop = () => setRoute(location.pathname)
