@@ -1,5 +1,11 @@
 # Preview verification
 
+## Direct Wi-Fi 1.2
+
+The [Windows 1.2 build](https://github.com/NutChamroeun/lenssync/actions/runs/52488040136) passed the TLS handshake tests and packaged the local studio. Installation, 46 DirectShow formats, both synthetic grayscale frames and removal passed on the hosted Windows runner. The SHA-256 of this installer is `787e4cdbc2dff08c605bc1bf80efdc48f3c956e3df754c8e28be6588cfd47f51`. A separate Linux run passed 11 Playwright tests including the local TLS integration with no external web requests, plus five Node tests. That test uses a simulated phone and WebView2 host. Physical-device testing is outstanding.
+
+## Earlier 1.1 web preview
+
 ## Web and signaling
 
 A clean npm install from the regenerated lockfile, production Vite build, five Node tests, Maven package under JDK 21 and five Spring signaling tests passed. The original lockfile failed artifact integrity checks in the build environment. The new dependency set uses React 19.2, Vite 7 and lucide-react 0.577. Review these version changes before merging.
