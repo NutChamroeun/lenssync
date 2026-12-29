@@ -148,3 +148,65 @@ test('PC settings persist and scanner releases camera before sending phone invit
   await expect(page.getByText('Confirm on your phone')).toBeVisible()
   expect(await page.evaluate(() => window.invited)).toEqual([code, 'ended'])
 })
+
+test('stock camera URL: browser phone starts Windows output without a companion', async ({
+  page,
+  browser,
+}) => {
+  test.skip(!process.env.LENSSYNC_DIRECT_TEST, 'Build DirectTest and production frontend first')
+  const host = spawn('dotnet', ['../tools/DirectTest/bin/Debug/net10.0/DirectTest.dll', resolve('dist')])
+  host.stderr.pipe(process.stderr)
+  const lines = createInterface({ input: host.stdout })
+  const [url] = await once(lines, 'line')
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, userAgent: 'iPhone Mobile' })
+  let started = false,
+    mode = false
+  try {
+    await page.route('**/*', (r) =>
+      r.fulfill({ path: resolve('dist', new URL(r.request().url()).pathname.slice(1)) }),
+    )
+    await page.exposeFunction('native', ({ direct, packet }) => {
+      const post = (packet) => page.evaluate((data) => window.emit({ data }), { direct, packet })
+      if (packet.type === 'create') {
+        mode = packet.browser
+        lines.on('line', (line) => post(JSON.parse(line)).catch(() => {}))
+        return post({ type: 'session', ticket: url, ttl: 300000, stun: '' })
+      }
+      if (packet.type === 'playing') {
+        started = true
+        return
+      }
+      host.stdin.write(JSON.stringify(packet) + '\n')
+    })
+    await page.addInitScript(() => {
+      window.chrome ||= {}
+      window.chrome.webview = {
+        postMessage: window.native,
+        addEventListener: (_, cb) => (window.emit = cb),
+        removeEventListener: () => {},
+      }
+    })
+    await page.goto('https://studio.lenssync.invalid/index.html?studio')
+    const png = PNG.sync.read(await page.locator('.qr').screenshot())
+    const link = jsQR(new Uint8ClampedArray(png.data), png.width, png.height).data
+    expect(mode).toBe(true)
+    expect(link).toBe(url)
+    await phone.goto(link)
+    await expect(phone.getByText('Start camera')).toBeVisible()
+    expect(started).toBe(false)
+    expect(phone.url()).toBe(url.split('#')[0])
+    await phone.getByText('Start camera').click()
+    await expect(page.getByText('Phone connected')).toBeVisible()
+    await expect.poll(() => started).toBe(true)
+    const replay = await browser.newPage()
+    await replay.goto(link)
+    await replay.getByText('Start camera').click()
+    await expect(replay.getByRole('alert')).toContainText('already been used')
+    await replay.close()
+    await phone.getByText('Stop camera').click()
+    await expect(page.getByText('Session ended')).toBeVisible()
+  } finally {
+    host.stdin.end()
+    await phone.close()
+  }
+})

@@ -11,6 +11,7 @@ const constraints = (side, quality, fps) => ({
 })
 
 export default function CameraPage({ ticket, turn, notify }) {
+  const quick = location.hostname.endsWith('.trycloudflare.com')
   const [fps, setFps] = useState(30)
   const valid = /^\d{8}$/.test(ticket) || /^[\w-]{43}$/.test(ticket)
   const [state, setState] = useState({ phase: 'idle' })
@@ -179,6 +180,12 @@ export default function CameraPage({ ticket, turn, notify }) {
           ) : state.phase === 'idle' ? (
             <>
               <p>Only pair with your own computer. That device can view and record your stream.</p>
+              {quick && (
+                <button className="primary" onClick={start}>
+                  <Video />
+                  Start camera
+                </button>
+              )}
               <label>
                 Camera
                 <select value={side} onChange={(e) => setSide(e.target.value)}>
@@ -219,10 +226,12 @@ export default function CameraPage({ ticket, turn, notify }) {
                   </select>
                 </label>
               )}
-              <button className="primary" onClick={start}>
-                <Video />
-                Start camera
-              </button>
+              {!quick && (
+                <button className="primary" onClick={start}>
+                  <Video />
+                  Start camera
+                </button>
+              )}
             </>
           ) : state.phase === 'permission' ? (
             <>
@@ -232,7 +241,11 @@ export default function CameraPage({ ticket, turn, notify }) {
               </button>
             </>
           ) : null}
-          <a href="/camera">Back to pairing</a>
+          {quick ? (
+            <small>Scan a fresh code on your PC to pair again.</small>
+          ) : (
+            <a href="/camera">Back to pairing</a>
+          )}
           <small>
             <ShieldCheck size={16} />
             Encrypted WebRTC video

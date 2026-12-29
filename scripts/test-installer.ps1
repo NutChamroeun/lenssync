@@ -15,6 +15,7 @@ try {
     if (!(Test-Path $key)) { throw 'Missing camera registration' }
     if (!(Test-Path "$target\LensSync.Desktop.exe")) { throw 'Missing desktop executable' }
     if (!(Test-Path "$target\Studio\index.html")) { throw "Missing offline studio" }
+    if (!(Test-Path "$target\cloudflared.exe")) { throw "Missing phone link helper" }
     & ./out/camera/Release/CameraProbe.exe
     if ($LASTEXITCODE -ne 0) { throw "DirectShow probe exited with $LASTEXITCODE" }
     python scripts/test-camera.py

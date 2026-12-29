@@ -3,6 +3,8 @@ import { delayFor, endpoints, iceServers } from './config.js'
 export const direct = location.hostname === 'studio.lenssync.invalid' && !!window.chrome?.webview
 const expired = 'This link expired or has already been used. Scan a fresh code from the studio.'
 const messages = {
+  tunnel:
+    'Could not open the temporary phone link. Check internet access and retry, or use the offline LensSync app.',
   lan: 'Connect to a private Wi-Fi network and click Refresh Wi-Fi. Close other LensSync instances using port 47329.',
   expired,
   invalid: 'Signaling was interrupted. Create a new link.',
@@ -14,8 +16,9 @@ const messages = {
 // The phone alone makes offers. Each side owns a different in-memory resume
 // token, so an ICE restart never reuses the one-time link or prompts for media.
 export class Link {
-  constructor({ invite, stream, ticket, turn, update, onStream, onStop }) {
+  constructor({ browser, invite, stream, ticket, turn, update, onStream, onStop }) {
     Object.assign(this, { stream, ticket, turn, update, onStream, onStop })
+    this.browser = browser
     this.invite = invite
     this.camera = Boolean(stream)
     this.attempt = this.restarts = 0
@@ -45,7 +48,7 @@ export class Link {
         send: (raw) => bridge.postMessage({ direct: id, packet: JSON.parse(raw) }),
         close: () => bridge.removeEventListener('message', receive),
       }
-      this.send({ type: 'create', invite: this.invite })
+      this.send({ type: 'create', browser: this.browser, invite: this.invite })
       return
     }
     let urls

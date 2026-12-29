@@ -44,7 +44,12 @@ function preferredTheme() {
 
 import { Mobile, Scanner } from './mobile'
 import { DeviceSettings, preferences, phoneInvite } from './direct'
-if (!direct && import.meta.env.PROD && 'serviceWorker' in navigator)
+if (
+  !direct &&
+  !location.hostname.endsWith('.trycloudflare.com') &&
+  import.meta.env.PROD &&
+  'serviceWorker' in navigator
+)
   navigator.serviceWorker.register('/sw.js').catch(() => {})
 const phone =
   (location.pathname === '/' &&
@@ -142,18 +147,18 @@ function Help() {
   if (direct)
     return (
       <div className="stack">
-        <b>Pair over private Wi-Fi</b>
+        <b>Use your phone as a webcam</b>
         <p>
-          Connect both devices to the same Wi-Fi. Choose the PC address in the toolbar. Allow LensSync on
-          private networks when Windows asks.
+          Connect both devices to the same Wi-Fi. Scan the code with your phone’s normal Camera app. Open the
+          link in Safari or Chrome, tap Start camera and allow access.
         </p>
         <p>
-          In the LensSync phone app tap Scan QR Code, scan your PC, choose camera and microphone, then tap
-          Start Camera.
+          LensSync starts its webcam output when video arrives. Choose LensSync Virtual Camera in your meeting
+          app.
         </p>
         <p>
-          Choose Start virtual camera, then LensSync Virtual Camera in your meeting app. Route microphone
-          requires an installed audio cable.
+          The temporary HTTPS page and connection messages use Cloudflare. Media goes directly between
+          devices. Choose offline mode to pair with an installed LensSync phone app instead.
         </p>
       </div>
     )
@@ -189,6 +194,7 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
   const { phase, ticket, until, error, attempt } = state
+  const webPair = direct && ticket?.includes('/camera#')
   const link = direct ? ticket : ticket && location.origin + '/camera#' + ticket
   const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   useEffect(() => {
@@ -234,7 +240,11 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
             <Smartphone size={38} />
           </div>
           <h2>Phone connected</h2>
-          <p>Your phone is sharing its camera.</p>
+          <p>
+            {direct
+              ? 'Choose LensSync Virtual Camera in your meeting app.'
+              : 'Your phone is sharing its camera.'}
+          </p>
         </div>
         <div className="details">
           <div>
@@ -316,12 +326,20 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
         <h2>{title}</h2>
         <p>
           {error ||
+            (direct && state.browser && phase === 'starting'
+              ? 'Creating a temporary HTTPS link via Cloudflare…'
+              : null) ||
             (busy
               ? attempt
                 ? 'Waking the free server. This may take a minute. Retry ' + attempt + ' of 7.'
                 : 'Setting up a secure connection…'
               : 'Create a new code to connect a phone.')}
         </p>
+        {direct && phase !== 'connecting' && (
+          <button className="secondary" onClick={() => reset(state.browser ? 'offline' : 'browser')}>
+            {state.browser ? 'Use offline phone app' : 'Use phone Camera instead'}
+          </button>
+        )}
         <button className={busy ? 'secondary' : 'primary'} onClick={busy ? disconnect : reset}>
           {busy ? (
             'Cancel'
@@ -354,7 +372,11 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
         </Modal>
       )}
       <h2>Connect your phone</h2>
-      <p>Open LensSync on your phone and tap Scan QR Code.</p>
+      <p>
+        {webPair
+          ? 'Scan with your phone’s Camera. Open the link, tap Start camera and allow access.'
+          : 'Open LensSync on your phone and tap Scan QR Code.'}
+      </p>
       {!direct && (
         <input
           maxLength={36}
@@ -370,14 +392,16 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
         <QRCodeSVG
           title="Single-use pairing QR code"
           value={link}
-          size={184}
+          size={webPair ? 222 : 184}
           level="H"
-          marginSize={2}
+          marginSize={webPair ? 4 : 2}
           fgColor="#101728"
-          imageSettings={{ src: '/icons/lenssync.svg', width: 32, height: 32, excavate: true }}
+          imageSettings={
+            webPair ? undefined : { src: '/icons/lenssync.svg', width: 32, height: 32, excavate: true }
+          }
         />
       </div>
-      {direct && (
+      {direct && !webPair && (
         <button className="primary" onClick={() => setScanning(true)}>
           <ScanLine />
           Scan phone QR
@@ -399,7 +423,14 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
         </button>
       )}
       {direct ? (
-        <small>Direct Wi-Fi · No internet required</small>
+        <>
+          <small>
+            {webPair ? 'Temporary Cloudflare link · Direct video' : 'Direct Wi-Fi · No internet required'}
+          </small>
+          <button className="secondary" onClick={() => reset(webPair ? 'offline' : 'browser')}>
+            {webPair ? 'Use offline phone app' : 'Use phone Camera instead'}
+          </button>
+        </>
       ) : (
         <>
           <div className="or">or</div>
@@ -482,6 +513,9 @@ function Studio({
                 autoPlay
                 muted={muted}
                 ref={video}
+                onPlaying={() => {
+                  if (direct) connection.current?.send({ type: 'playing' })
+                }}
                 playsInline
                 hidden={!stream || hidden}
                 data-zoom={output.zoom}
@@ -596,11 +630,17 @@ function App() {
   function update(patch) {
     setState((old) => ({ ...old, ...patch }))
   }
+  const browser = useRef(true)
   function reset(invite) {
+    if (invite === 'offline' || invite === 'browser') {
+      browser.current = invite === 'browser'
+      invite = undefined
+    }
     link.current?.close()
     stopMedia()
-    setState({ phase: 'starting' })
+    setState({ phase: 'starting', browser: browser.current })
     link.current = new Link({
+      browser: browser.current,
       invite: typeof invite === 'string' ? invite : undefined,
       turn,
       update,

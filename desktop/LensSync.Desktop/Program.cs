@@ -31,8 +31,13 @@ class Studio : Window
     MemoryMappedViewAccessor? writer;
     readonly Uri origin = new("https://studio.lenssync.invalid/");
     DirectSession? direct;
+    BrowserSession? browser;
+    bool started;
     string? sessionId;
     void Disconnect(){
+        started=false;
+        browser?.Dispose();
+        browser=null;
         direct?.Dispose();
         direct=null;
         sessionId=null;
@@ -51,7 +56,15 @@ class Studio : Window
             void Reply(object response){
                 if(id==sessionId)view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new{direct=id,packet=response}));
             }
+            bool web=packet.TryGetProperty("browser",out var mode) && mode.ValueKind==JsonValueKind.True;
             try{
+                if(web){
+                    browser=new BrowserSession(Path.Combine(AppContext.BaseDirectory,"Studio"),
+                        raw=>Dispatcher.InvokeAsync(()=>Reply(JsonSerializer.Deserialize<JsonElement>(raw))));
+                    var url=await browser.StartAsync();
+                    Reply(new{type="session",ticket=url,ttl=300000,stun=""});
+                    return;
+                }
                 if(address==null)throw new IOException();
                 var invite=packet.TryGetProperty("invite",out var input)?input.GetString():null;
                 var target=invite==null?default:DirectSession.ParseInvite(invite);
@@ -62,10 +75,17 @@ class Studio : Window
                     return;
                 }
                 Reply(new{type="session",ticket=direct.Code,ttl=300000,stun=""});
-            }catch(Exception){Reply(new{type="error",reason="lan"});}
+            }catch(Exception){Reply(new{type="error",reason=web?"tunnel":"lan"});}
         }else if(id==sessionId){
             if(type is "leave" or "ice-failed") Disconnect();
-            else if(type is "answer" or "candidate" or "restart") direct?.Send(packet.GetRawText());
+            else if(type=="playing" && !started && toggle.IsEnabled){
+                started=true;
+                if(output==null)toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            else if(type is "answer" or "candidate" or "restart"){
+                browser?.Send(packet.GetRawText());
+                direct?.Send(packet.GetRawText());
+            }
         }
     }
 

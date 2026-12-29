@@ -15,4 +15,5 @@
     <EmbeddedResource Include="../LensSync.WebRTC/output.js" LogicalName="output.js"/>
     <EmbeddedResource Include="../../native/virtual-microphone/route.js" LogicalName="route.js"/>
   </ItemGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><Compile Include="../LensSync.Core/BrowserSession.cs"/></ItemGroup>
 </Project>

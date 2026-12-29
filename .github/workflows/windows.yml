@@ -40,3 +40,10 @@ jobs:
           name: LensSync-unsigned-preview
           path: out/LensSync-Setup.exe
           if-no-files-found: error
+      - name: Check temporary phone link with synthetic session
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          dotnet build tools/DirectTest -c Release
+          Copy-Item out/app/cloudflared.exe tools/DirectTest/bin/Release/net10.0/
+          dotnet tools/DirectTest/bin/Release/net10.0/DirectTest.dll --check-tunnel out/app/Studio
