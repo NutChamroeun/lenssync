@@ -38,7 +38,7 @@ class Studio : Window
         sessionId=null;
         Stop();
     }
-    void Signal(string json, IPAddress? address){
+    async void Signal(string json, IPAddress? address){
         using var doc=JsonDocument.Parse(json);
         if(doc.RootElement.ValueKind!=JsonValueKind.Object || !doc.RootElement.TryGetProperty("direct",out var key))return;
         var id=key.GetString();
@@ -53,7 +53,14 @@ class Studio : Window
             }
             try{
                 if(address==null)throw new IOException();
-                direct=new DirectSession(address,raw=>Dispatcher.InvokeAsync(()=>Reply(JsonSerializer.Deserialize<JsonElement>(raw))));
+                var invite=packet.TryGetProperty("invite",out var input)?input.GetString():null;
+                var target=invite==null?default:DirectSession.ParseInvite(invite);
+                direct=new DirectSession(address,raw=>Dispatcher.InvokeAsync(()=>Reply(JsonSerializer.Deserialize<JsonElement>(raw))),inviteKey:target.Key);
+                if(invite!=null){
+                    Reply(new{type="invited"});
+                    await direct.Invite(target.Address);
+                    return;
+                }
                 Reply(new{type="session",ticket=direct.Code,ttl=300000,stun=""});
             }catch(Exception){Reply(new{type="error",reason="lan"});}
         }else if(id==sessionId){
@@ -68,7 +75,7 @@ class Studio : Window
     Studio()
     {
         Title = "LensSync Desktop";
-        Width = 1180; Height = 830; MinWidth = 800; MinHeight = 560;
+        Width = 1180; Height = 900; MinWidth = 800; MinHeight = 560;
         Directory.CreateDirectory(folder);
 
         var root = new DockPanel();
@@ -88,6 +95,16 @@ class Studio : Window
             item.Margin = new Thickness(4);
             item.Padding = new Thickness(8);
             bar.Children.Add(item);
+        }
+        bar.Background=System.Windows.Media.Brushes.MidnightBlue;
+        root.Background=bar.Background;
+        startup.Foreground=System.Windows.Media.Brushes.White;
+        foreach(var button in new[]{toggle,cable,connect}){
+            button.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(48,81,214));
+            button.Foreground=System.Windows.Media.Brushes.White;
+            button.BorderThickness=new Thickness(0);
+            button.FontWeight=FontWeights.SemiBold;
+            button.Cursor=System.Windows.Input.Cursors.Hand;
         }
         DockPanel.SetDock(bar,Dock.Top);
         root.Children.Add(bar); root.Children.Add(view); Content = root;

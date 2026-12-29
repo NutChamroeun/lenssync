@@ -31,9 +31,32 @@ public sealed class DirectSession : IDisposable
         .SelectMany(n=>n.GetIPProperties().UnicastAddresses)
         .Select(a=>a.Address).Where(Private).Distinct().ToArray();
 
-    public DirectSession(IPAddress ip, Action<string> callback, int port=47329)
+    public static (IPAddress Address,string Key) ParseInvite(string invite){
+        var parts=invite.Split('|');
+        if(parts.Length!=3 || parts[0]!="LSP1" || !IPAddress.TryParse(parts[1],out var ip)
+            || !Private(ip) || ip.ToString()!=parts[1] || parts[2].Length!=64
+            || !parts[2].All(char.IsAsciiHexDigit)) throw new FormatException("Invalid phone code");
+        return (ip,parts[2]);
+    }
+
+    public string Response(){
+        var fields=Code.Split('|');
+        var body=$"LSR1|{fields[1]}|{fields[2]}";
+        var tag=HMACSHA256.HashData(Convert.FromHexString(secret),Encoding.ASCII.GetBytes(body));
+        return body+"|"+Convert.ToHexStringLower(tag);
+    }
+    public async Task Invite(IPAddress phone){
+        var message=Encoding.ASCII.GetBytes(Response());
+        using var sender=new UdpClient(new IPEndPoint(IPAddress.Parse(Code.Split('|')[1]),0));
+        for(int i=0;i<3;i++){
+            await sender.SendAsync(message,new IPEndPoint(phone,47330),lifetime.Token);
+            await Task.Delay(300,lifetime.Token);
+        }
+    }
+    public DirectSession(IPAddress ip, Action<string> callback, int port=47329, string? inviteKey=null)
     {
         deliver=callback;
+        if(inviteKey!=null)secret=inviteKey;
         using var key=RSA.Create(2048);
         var req=new CertificateRequest("CN=LensSync",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
         using var cert=req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),DateTimeOffset.UtcNow.AddDays(1));

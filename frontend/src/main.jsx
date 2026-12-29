@@ -42,7 +42,8 @@ function preferredTheme() {
   return matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-import { Mobile } from './mobile'
+import { Mobile, Scanner } from './mobile'
+import { DeviceSettings, preferences, phoneInvite } from './direct'
 if (!direct && import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => {})
 const phone =
@@ -184,6 +185,7 @@ function Help() {
 
 function Pairing({ connection, state, reset, disconnect, notify, stream }) {
   const [now, setNow] = useState(Date.now())
+  const [scanning, setScanning] = useState(false)
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
   const { phase, ticket, until, error, attempt } = state
@@ -212,6 +214,16 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
       setManual(true)
     }
   }
+  if (phase === 'invited')
+    return (
+      <aside className="card pairing center">
+        <h2>Confirm on your phone</h2>
+        <p>Check the computer address, then tap Start Camera on your phone.</p>
+        <button className="secondary" onClick={reset}>
+          Cancel
+        </button>
+      </aside>
+    )
   if (phase === 'live') {
     const track = stream?.getVideoTracks()[0]
     const { width, height } = track?.getSettings() || {}
@@ -325,6 +337,22 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
   }
   return (
     <aside className="card pairing">
+      {scanning && (
+        <Modal title="Scan phone QR" close={() => setScanning(false)}>
+          <section className="stack">
+            <p>On your phone tap Show my QR code, then face the screen toward your PC camera.</p>
+            <Scanner
+              validate={phoneInvite}
+              device={preferences().scanner}
+              cancel={() => setScanning(false)}
+              accept={(invite) => {
+                setScanning(false)
+                reset(invite)
+              }}
+            />
+          </section>
+        </Modal>
+      )}
       <h2>Connect your phone</h2>
       <p>Open LensSync on your phone and tap Scan QR Code.</p>
       {!direct && (
@@ -349,6 +377,12 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
           imageSettings={{ src: '/icons/lenssync.svg', width: 32, height: 32, excavate: true }}
         />
       </div>
+      {direct && (
+        <button className="primary" onClick={() => setScanning(true)}>
+          <ScanLine />
+          Scan phone QR
+        </button>
+      )}
       <div className="expires">
         <Clock3 size={15} />
         Expires in <b>{clock(seconds)}</b>
@@ -383,6 +417,7 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
 }
 
 function Studio({
+  output,
   connection,
   settings,
   library,
@@ -433,12 +468,12 @@ function Studio({
               {hidden ? 'Show' : 'Hide'} preview
             </button>
           )}
-          {!direct && (
+          {
             <button className="secondary" onClick={settings}>
               <Settings2 />
               Settings
             </button>
-          )}
+          }
         </div>
         <div className="workspace">
           <section className={'card deck' + (wide ? ' wide' : '')} ref={screen}>
@@ -449,7 +484,17 @@ function Studio({
                 ref={video}
                 playsInline
                 hidden={!stream || hidden}
-                style={{ rotate: (state.angle || 0) + 'deg', transform: mirror ? 'scaleX(-1)' : '' }}
+                data-zoom={output.zoom}
+                data-fit={output.fit}
+                data-fps={output.fps}
+                style={{
+                  rotate: (direct ? output.angle : state.angle || 0) + 'deg',
+                  transform: (mirror ? 'scaleX(-1) ' : '') + (direct ? 'scale(' + output.zoom + ')' : ''),
+                  objectFit: direct ? output.fit : undefined,
+                  filter: direct
+                    ? 'brightness(' + output.brightness + '%) contrast(' + output.contrast + '%)'
+                    : undefined,
+                }}
               />
               {!stream && (
                 <div className="placeholder">
@@ -525,6 +570,7 @@ function Studio({
 }
 
 function App() {
+  const [output, setOutput] = useState(preferences)
   const [ticket, setTicket] = useState(initial)
   const [scan, setScan] = useState(false)
   const [dark, setDark] = useState(preferredTheme)
@@ -550,11 +596,17 @@ function App() {
   function update(patch) {
     setState((old) => ({ ...old, ...patch }))
   }
-  function reset() {
+  function reset(invite) {
     link.current?.close()
     stopMedia()
     setState({ phase: 'starting' })
-    link.current = new Link({ turn, update, onStream: setStream, onStop: stopMedia })
+    link.current = new Link({
+      invite: typeof invite === 'string' ? invite : undefined,
+      turn,
+      update,
+      onStream: setStream,
+      onStop: stopMedia,
+    })
   }
   function disconnect() {
     link.current?.finish('Create a fresh code to start again.', 'ended')
@@ -597,7 +649,7 @@ function App() {
     return () => clearTimeout(timer)
   }, [toast])
   const close = () => setModal(null)
-  const settings = () => setModal('Connection settings')
+  const settings = () => setModal(direct ? 'Camera settings' : 'Connection settings')
   const open = (file) => setModal(file)
   return (
     <>
@@ -645,6 +697,7 @@ function App() {
       ) : (
         <Studio
           {...{
+            output,
             connection: link,
             settings,
             library,
@@ -662,7 +715,9 @@ function App() {
       )}
       {modal && (
         <Modal title={typeof modal === 'string' ? modal : 'Snapshot'} close={close}>
-          {modal === 'Connection settings' ? (
+          {modal === 'Camera settings' ? (
+            <DeviceSettings save={setOutput} close={close} />
+          ) : modal === 'Connection settings' ? (
             <Settings {...{ turn, setTurn, close }} active={phone || !!stream} />
           ) : modal === 'How it works' ? (
             <Help />

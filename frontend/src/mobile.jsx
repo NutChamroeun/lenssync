@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ScanLine, SwitchCamera, Flashlight } from 'lucide-react'
 import { pairingTicket } from './pair'
 
-function Scanner({ cancel, accept }) {
+export function Scanner({ cancel, accept, validate, device }) {
   const video = useRef()
   const [rear, flip] = useState(true)
   const [torch, setTorch] = useState(null)
@@ -20,7 +20,9 @@ function Scanner({ cancel, accept }) {
       warn('')
       setTorch(null)
       media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: rear ? 'environment' : 'user' } },
+        video: device
+          ? { deviceId: { ideal: device } }
+          : { facingMode: { ideal: rear ? 'environment' : 'user' } },
       })
       if (stopped) return release()
       const v = video.current
@@ -63,14 +65,18 @@ function Scanner({ cancel, accept }) {
         }
         if (stopped) return
         if (value) {
-          const token = pairingTicket(value, location.origin)
+          const token = validate ? validate(value) : pairingTicket(value, location.origin)
           if (token) {
             release()
             navigator.vibrate?.(60)
             accept(token)
             return
           }
-          warn('Use a LensSync QR from this website.')
+          warn(
+            validate
+              ? 'Use Show my QR code in LensSync on your phone.'
+              : 'Use a LensSync QR from this website.',
+          )
         }
         timer = setTimeout(scan, 180)
       }
@@ -79,7 +85,11 @@ function Scanner({ cancel, accept }) {
     run().catch(() => {
       if (!stopped) {
         release()
-        warn('Allow camera access on HTTPS, then try again.')
+        warn(
+          validate
+            ? 'Allow the PC camera or scan the PC code with your phone.'
+            : 'Allow camera access on HTTPS, then try again.',
+        )
       }
     })
     window.addEventListener('pagehide', release)
@@ -108,9 +118,11 @@ function Scanner({ cancel, accept }) {
         <button className="secondary" onClick={cancel}>
           Cancel
         </button>
-        <button className="icon" aria-label="Switch camera" onClick={() => flip(!rear)}>
-          <SwitchCamera />
-        </button>
+        {!validate && (
+          <button className="icon" aria-label="Switch camera" onClick={() => flip(!rear)}>
+            <SwitchCamera />
+          </button>
+        )}
         {torch !== null && (
           <button className="icon" aria-label="Flashlight" aria-pressed={torch} onClick={light}>
             <Flashlight />

@@ -17,6 +17,8 @@ try {
     if (!(Test-Path "$target\Studio\index.html")) { throw "Missing offline studio" }
     & ./out/camera/Release/CameraProbe.exe
     if ($LASTEXITCODE -ne 0) { throw "DirectShow probe exited with $LASTEXITCODE" }
+    python scripts/test-camera.py
+    if ($LASTEXITCODE -ne 0) { throw "FFmpeg could not receive camera frames" }
 } finally {
     Invoke-Setup "$target\unins000.exe"
 }

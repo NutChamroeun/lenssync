@@ -94,3 +94,57 @@ test('packaged studio and real local TLS signaling with a simulated phone', asyn
     await phone.close()
   }
 })
+
+test('PC settings persist and scanner releases camera before sending phone invite', async ({ page }) => {
+  test.skip(!process.env.LENSSYNC_DIRECT_TEST, 'Build production frontend first')
+  await page.route('**/*', (r) =>
+    r.fulfill({ path: resolve('dist', new URL(r.request().url()).pathname.slice(1)) }),
+  )
+  await page.addInitScript(() => {
+    window.chrome ||= {}
+    window.chrome.webview = {
+      addEventListener: (_, cb) => (window.emit = cb),
+      removeEventListener: () => {},
+      postMessage: ({ direct, packet }) => {
+        if (packet.type !== 'create') return
+        if (packet.invite) window.invited = [packet.invite, window.camera.readyState]
+        queueMicrotask(() =>
+          window.emit({
+            data: {
+              direct,
+              packet: packet.invite ? { type: 'invited' } : { type: 'session', ticket: 'local', ttl: 300000 },
+            },
+          }),
+        )
+      },
+    }
+    const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (request) => {
+      const media = await get(request)
+      window.camera = media.getVideoTracks()[0]
+      return media
+    }
+    window.BarcodeDetector = class {
+      static getSupportedFormats() {
+        return Promise.resolve(['qr_code'])
+      }
+      detect() {
+        return Promise.resolve([{ rawValue: window.code || 'https://example.com' }])
+      }
+    }
+  })
+  await page.goto('https://studio.lenssync.invalid/index.html?studio')
+  await page.getByText('Settings', { exact: true }).click()
+  await page.getByLabel('Rotation').selectOption('90')
+  await page.getByLabel('Frame limit').selectOption('15')
+  await page.getByText('Save settings').click()
+  await page.reload()
+  await expect(page.locator('.deck video')).toHaveCSS('rotate', '90deg')
+  await expect(page.locator('.deck video')).toHaveAttribute('data-fps', '15')
+  await page.getByText('Scan phone QR', { exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Show my QR code')
+  const code = 'LSP1|192.168.1.32|' + 'a'.repeat(64)
+  await page.evaluate((code) => (window.code = code), code)
+  await expect(page.getByText('Confirm on your phone')).toBeVisible()
+  expect(await page.evaluate(() => window.invited)).toEqual([code, 'ended'])
+})

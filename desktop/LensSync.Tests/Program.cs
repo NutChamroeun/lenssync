@@ -30,3 +30,15 @@ if(await events.Reader.ReadAsync(deadline.Token)!="{\"type\":\"offer\"}")throw n
 session.Send("{\"type\":\"answer\"}");
 if(await reader.ReadLineAsync(deadline.Token)!="{\"type\":\"answer\"}")throw new Exception("Answer");
 Console.WriteLine("Pinned TLS, invalid ticket rejection and duplex signaling passed");
+var key = new string('a',64);
+var target=DirectSession.ParseInvite("LSP1|192.168.1.2|"+key);
+using var reverse=new DirectSession(System.Net.IPAddress.Loopback, _=>{},0,target.Key);
+var response=reverse.Response().Split('|');
+var tag=new System.Security.Cryptography.HMACSHA256(Convert.FromHexString(key));
+if(response[0]!="LSR1" || response[3]!=Convert.ToHexStringLower(tag.ComputeHash(
+    System.Text.Encoding.ASCII.GetBytes(string.Join("|",response.Take(3))))))throw new Exception("Invalid response");
+foreach(var candidate in new[]{"8.8.8.8","127.0.0.1","example.com","::1","192.168.0.1:80"}){
+    try{DirectSession.ParseInvite("LSP1|"+candidate+"|"+key);throw new Exception("Bad address accepted");}
+    catch(FormatException){}
+}
+Console.WriteLine("Phone QR address checks and authenticated response passed");

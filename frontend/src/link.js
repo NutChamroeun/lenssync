@@ -14,8 +14,9 @@ const messages = {
 // The phone alone makes offers. Each side owns a different in-memory resume
 // token, so an ICE restart never reuses the one-time link or prompts for media.
 export class Link {
-  constructor({ stream, ticket, turn, update, onStream, onStop }) {
+  constructor({ invite, stream, ticket, turn, update, onStream, onStop }) {
     Object.assign(this, { stream, ticket, turn, update, onStream, onStop })
+    this.invite = invite
     this.camera = Boolean(stream)
     this.attempt = this.restarts = 0
     this.queue = Promise.resolve()
@@ -44,7 +45,7 @@ export class Link {
         send: (raw) => bridge.postMessage({ direct: id, packet: JSON.parse(raw) }),
         close: () => bridge.removeEventListener('message', receive),
       }
-      this.send({ type: 'create' })
+      this.send({ type: 'create', invite: this.invite })
       return
     }
     let urls
@@ -112,6 +113,10 @@ export class Link {
 
   async receive(data) {
     switch (data.type) {
+      case 'invited':
+        this.update({ phase: 'invited', ticket: null })
+        this.handshake = setTimeout(() => this.finish('Phone did not connect. Scan a fresh code.'), 120000)
+        return
       case 'confirm':
         if (this.camera) {
           clearTimeout(this.handshake)
@@ -143,6 +148,7 @@ export class Link {
         }
         return
       case 'ready':
+        clearTimeout(this.handshake)
         this.ready = true
         this.update({ phase: this.pc ? 'reconnecting' : 'connecting', ticket: null })
         if (!this.pc) this.openPeer()
