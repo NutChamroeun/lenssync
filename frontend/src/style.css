@@ -1115,3 +1115,7 @@ input[type='checkbox'] {
   max-width: none;
   padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
 }
+.qr.phone-link svg {
+  width: 232px;
+  shape-rendering: crispEdges;
+}

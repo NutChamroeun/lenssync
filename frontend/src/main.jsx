@@ -387,13 +387,14 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
           }}
         />
       )}
-      <div className="qr">
+      <div className={webPair ? 'qr phone-link' : 'qr'}>
         <div className="corners" />
         <QRCodeSVG
           title="Single-use pairing QR code"
           value={link}
           size={webPair ? 222 : 184}
-          level="H"
+          level={webPair ? 'M' : 'H'}
+          boostLevel={!webPair}
           marginSize={webPair ? 4 : 2}
           fgColor="#101728"
           imageSettings={

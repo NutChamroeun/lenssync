@@ -4,6 +4,10 @@ on:
   push:
     paths:
       - 'desktop/**'
+      - 'frontend/src/**'
+      - 'frontend/public/**'
+      - 'frontend/package*.json'
+      - 'frontend/index.html'
       - 'native/**'
       - 'installer/**'
       - 'scripts/build-windows.ps1'

@@ -1,4 +1,6 @@
-# LensSync Direct 1.3
+# Offline companion mode
+
+In Windows 1.4 choose **Use offline phone app** to follow these instructions. For the default built-in Camera experience see [Scan and go](SCAN_AND_GO.md).
 
 Use the Windows 11 x64 installer and the LensSync phone companion together. Earlier desktop builds ask for a web address. Version 1.3 opens the bundled studio automatically. The optional web project is separate and its QR codes cannot be used in the direct app.
 

@@ -1,6 +1,6 @@
 # LensSync
 
-**[Direct Wi-Fi setup for Windows and native phones](docs/DIRECT.md)** · Version 1.3 bundles the studio locally. The web hosting instructions below are optional.
+**[Windows 1.4 · Scan and go](docs/SCAN_AND_GO.md)** — Open LensSync Desktop, scan the PC code with your phone’s built-in Camera, then tap Start camera. No phone installation or website setup is needed. The temporary HTTPS link requires internet. [Offline mode](docs/DIRECT.md) works with the companion app.
 
 **Your phone. Your webcam. Anywhere.**
 

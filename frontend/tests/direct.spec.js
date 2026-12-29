@@ -210,3 +210,36 @@ test('stock camera URL: browser phone starts Windows output without a companion'
     await phone.close()
   }
 })
+
+test('stock camera can decode long HTTPS tickets at laptop width', async ({ page }) => {
+  test.skip(!process.env.LENSSYNC_DIRECT_TEST, 'Build production frontend first')
+  await page.setViewportSize({ width: 1120, height: 740 })
+  await page.route('**/*', (r) =>
+    r.fulfill({ path: resolve('dist', new URL(r.request().url()).pathname.slice(1)) }),
+  )
+  await page.addInitScript(() => {
+    window.chrome ||= {}
+    window.chrome.webview = {
+      addEventListener: (_, cb) => (window.emit = cb),
+      removeEventListener: () => {},
+      postMessage: ({ direct }) => {
+        window.sendTicket = (ticket) =>
+          window.emit({ data: { direct, packet: { type: 'session', ticket, ttl: 300000 } } })
+      },
+    }
+  })
+  await page.goto('https://studio.lenssync.invalid/index.html?studio')
+  await page.waitForFunction(() => !!window.sendTicket)
+  for (const name of [
+    'example-temporary-session-qr',
+    'longer-temporary-session-with-extra-characters',
+    'a'.repeat(63),
+    'one-two-three-four',
+  ]) {
+    const value = 'https://' + name + '.trycloudflare.com/camera#' + 'Z'.repeat(43)
+    await page.evaluate((value) => window.sendTicket(value), value)
+    await page.waitForTimeout(120)
+    const image = PNG.sync.read(await page.locator('.qr').screenshot())
+    expect(jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data).toBe(value)
+  }
+})
