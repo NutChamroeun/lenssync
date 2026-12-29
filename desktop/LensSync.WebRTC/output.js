@@ -27,6 +27,7 @@
       ctx.fillRect(0,0,1280,720)
       ctx.save()
       ctx.translate(640,360)
+      ctx.scale(1,-1) // DirectShow positive-height RGB bitmaps are bottom-up.
       ctx.rotate(angle*Math.PI/180)
       ctx.scale(v.style.transform.includes('scaleX(-1)')?-scale:scale,scale)
       ctx.drawImage(v,-v.videoWidth/2,-v.videoHeight/2)

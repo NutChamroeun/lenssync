@@ -21,7 +21,7 @@ int frames(IBaseFilter* camera) {
     HANDLE section=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,bytes+8,L"Local\\LensSync.RGBA.v1");
     if(!section || GetLastError()==ERROR_ALREADY_EXISTS) return 5;
     auto base=static_cast<BYTE*>(MapViewOfFile(section,FILE_MAP_WRITE,0,0,bytes+8));
-    CloseHandle(section);
+    // Keep the named section open for readers, just like the WPF host.
     if(!base) return 6;
     ComPtr<IGraphBuilder> graph;
     ComPtr<ICaptureGraphBuilder2> builder;
@@ -56,10 +56,15 @@ int frames(IBaseFilter* camera) {
             *reinterpret_cast<volatile ULONGLONG*>(base)=GetTickCount64();
             Sleep(60);
             long size=0;
-            if(FAILED(capture->GetCurrentBuffer(&size,nullptr)) || size<100) continue;
+            HRESULT read=capture->GetCurrentBuffer(&size,nullptr);
+            if(FAILED(read) || size<100) {
+                if(attempt==49) printf("GetCurrentBuffer size %ld hr %08lx\n",size,read);
+                continue;
+            }
             std::vector<long> data((size+3)/4);
             if(FAILED(capture->GetCurrentBuffer(&size,data.data()))) continue;
             auto pixels=reinterpret_cast<BYTE*>(data.data());
+            if(attempt==49) printf("expected %u, RGB24 sample %u, size %ld\n",color,pixels[size/2],size);
             seen=true;
             for(long i=30;i<size-30;i+=983) if(abs(int(pixels[i])-color)>2) {seen=false; break;}
         }
@@ -67,7 +72,8 @@ int frames(IBaseFilter* camera) {
     }
     control->Stop();
     UnmapViewOfFile(base);
-    printf("Received %d of 2 synthetic grayscale frames through DirectShow\\n",matched);
+    CloseHandle(section);
+    printf("Received %d of 2 synthetic grayscale frames through DirectShow\n",matched);
     return matched==2?0:8;
 }
 
