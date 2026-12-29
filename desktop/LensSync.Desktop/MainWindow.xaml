@@ -1,0 +1,48 @@
+<Window x:Class="LensSync.Desktop.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="LensSync Desktop" Width="1250" Height="890" MinWidth="910" MinHeight="620"
+ WindowStartupLocation="CenterScreen" Background="#0B101C" Foreground="White" FontFamily="Segoe UI">
+ <Window.Resources>
+  <Style TargetType="TextBox">
+   <Setter Property="FontSize" Value="16"/><Setter Property="Padding" Value="10"/>
+   <Setter Property="BorderBrush" Value="#354667"/><Setter Property="Foreground" Value="White"/>
+   <Setter Property="Background" Value="#0E1423"/><Setter Property="Margin" Value="0,6,0,14"/>
+  </Style>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="20,10"/><Setter Property="FontSize" Value="15"/>
+   <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#335BF7"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Center"/>
+     </Border>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <Grid>
+  <ContentControl x:Name="Browser"/>
+  <ScrollViewer x:Name="Setup" VerticalScrollBarVisibility="Auto">
+   <Border Width="470" VerticalAlignment="Center" Padding="32" Background="#141D30" CornerRadius="24" Margin="18">
+    <StackPanel>
+     <StackPanel Orientation="Horizontal">
+      <Image Source="Logo.png" Width="44" Height="44"/>
+      <TextBlock Text="LensSync Desktop" FontSize="26" FontWeight="SemiBold" Margin="12,3,0,0"/>
+     </StackPanel>
+     <TextBlock Text="Your phone. Your webcam. Anywhere." Foreground="#92AEFF" FontSize="16" Margin="0,12,0,20"/>
+     <TextBlock Text="LensSync website on your phone (HTTPS)"/>
+     <TextBox x:Name="Site" AutomationProperties.Name="LensSync website"/>
+     <TextBlock Text="Render server (leave blank for a single service)"/>
+     <TextBox x:Name="Server" AutomationProperties.Name="Render server"/>
+     <TextBlock Text="Computer name shown on the phone"/>
+     <TextBox x:Name="DisplayName" Text="LensSync Desktop" MaxLength="48" AutomationProperties.Name="Computer name"/>
+     <CheckBox x:Name="AutoStart" Content="Launch at Windows sign-in" Foreground="White" Margin="0,4,0,12"/>
+     <TextBlock x:Name="Status" Foreground="#BCCBF4" TextWrapping="Wrap" Margin="0,2,0,16" Text="Use your own deployment. Only its signaling server receives pairing requests."/>
+     <Button x:Name="Open" Content="Open Camera Studio" Click="Save"/>
+     <Button x:Name="Cancel" Content="Cancel" Margin="0,8,0,0" Background="#283551" Click="Return" Visibility="Collapsed"/>
+    </StackPanel>
+   </Border>
+  </ScrollViewer>
+ </Grid>
+</Window>

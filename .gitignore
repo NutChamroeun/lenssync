@@ -10,3 +10,8 @@ target/
 *.log
 test-results/
 playwright-report/
+.vs/
+**/bin/
+**/obj/
+*.user
+artifacts/
