@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <cstdio>
 
 // Called serially by the WPF dispatcher. Use a user-scoped session camera
 // so Windows also retires the device if the publisher crashes.
@@ -12,8 +13,13 @@ extern "C" HRESULT WINAPI StartCamera() {
     HRESULT hr = MFCreateVirtualCamera(MFVirtualCameraType_SoftwareCameraSource,
         MFVirtualCameraLifetime_Session, MFVirtualCameraAccess_CurrentUser,
         L"LensSync Virtual Camera", source, nullptr, 0, &camera);
-    if (SUCCEEDED(hr)) hr = camera->Start(nullptr);
+    const char* step = "MFCreateVirtualCamera";
+    if (SUCCEEDED(hr)) {
+        step = "IMFVirtualCamera::Start";
+        hr = camera->Start(nullptr);
+    }
     if (FAILED(hr)) {
+        std::fprintf(stderr, "%s failed (0x%08lx)\n", step, hr);
         if (camera) {
             camera->Remove();
             camera->Release();

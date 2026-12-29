@@ -89,7 +89,10 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure,
             Stop();
             Send(new { type = "micOff" });
             Send(new { type = "cameraOff" });
-            Send(new { type = "error", message = $"Output stopped ({error.HResult:X8}). Check installation and device access." });
+            var message = error.HResult == unchecked((int)0x80070005)
+                ? "Windows denied access (80070005). Check device privacy for desktop apps and the LensSync installation."
+                : $"Output stopped ({error.HResult:X8}). Check installation and device access.";
+            Send(new { type = "error", message });
         }
     }
 

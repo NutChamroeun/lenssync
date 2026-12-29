@@ -2,7 +2,7 @@
 // the other end of the pipe and sends solid red RGBA. No camera is accessed.
 #include "pch.h"
 #include <cstdio>
-#include <cstring>
+#include <cwchar>
 
 #define CHECK_HR(expression) do { const auto hr = (expression); if (FAILED(hr)) { \
     std::fprintf(stderr, "line %d: %s (0x%08lx)\n", __LINE__, #expression, hr); return hr; } } while(0)
@@ -88,8 +88,8 @@ static HRESULT EnumerateCamera() {
     return found ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 
-static int Registration() {
-    HMODULE dll = LoadLibraryExW(L"LensSync.Camera.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+static int Registration(const wchar_t* installedDll) {
+    HMODULE dll = LoadLibraryExW(installedDll, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dll) return 1;
     using Control = HRESULT (WINAPI*)();
     auto start = reinterpret_cast<Control>(GetProcAddress(dll, "StartCamera"));
@@ -98,7 +98,7 @@ static int Registration() {
     const auto hr = start();
     if (FAILED(hr)) {
         std::fprintf(stderr, "Session camera Start returned 0x%08lx on this runner\n", hr);
-        return 77;
+        return hr == E_ACCESSDENIED ? 77 : 1;
     }
     HRESULT found = S_FALSE;
     for (int i=0; i<10 && found!=S_OK; ++i) {
@@ -110,11 +110,11 @@ static int Registration() {
     return 0;
 }
 
-int main(int argc, char** argv) {
+int wmain(int argc, wchar_t** argv) {
     CHECK_HR(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     CHECK_HR(MFStartup(MF_VERSION));
-    const int result = argc>1 && std::strcmp(argv[1],"--device")==0
-        ? Registration() : (FAILED(Capture(argc > 1)) ? 1 : 0);
+    const int result = argc==3 && std::wcscmp(argv[1],L"--device")==0
+        ? Registration(argv[2]) : (FAILED(Capture(argc > 1)) ? 1 : 0);
     MFShutdown();
     CoUninitialize();
     return result;

@@ -8,6 +8,7 @@
 | Manual pairing denied | Check all eight digits, compare both six-digit challenges and approve within 30 seconds. After three prompts refresh the desktop code. For rate limits wait a full minute. |
 | Phone connected but no audio | Share microphone before starting, check mute and the studio meter. Enable output to **CABLE Input**. In the meeting select **CABLE Output**. Reopen the device menu after a cable change. |
 | Black or missing Windows camera | Check Windows 11 x64, Media Feature Pack, camera privacy, current WebView2 and the protected DLL installation. Stop competing LensSync instances. Restart the output, then the client. Check the remote participant's view. |
+| Windows reports 80070005 | Access was denied. Check **Privacy & security → Camera** for desktop app access, the installed DLL under Program Files and any administrator policy. For audio check microphone access too. Use a supported Windows 11 client. Keep security protections in place. |
 | Frozen or delayed frames | Keep the phone foregrounded and unlocked. Choose 720p at 30 FPS or low power. Use a Wi-Fi network that permits peers. Check whether authenticated TURN is needed. Recovering after Render restarts may require a new QR. |
 | No other lens, zoom, focus or torch | Browser and camera capability reporting varies. Check phone consent for remote controls. Choose the other lens before starting when in-session switching fails. |
 | Old PWA or offline view | Reconnect and close all tabs and installed instances before reopening. Back up local captures before clearing site data. |
