@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,7 +47,46 @@ class PhoneState extends State<StudioPhone> with WidgetsBindingObserver{
   bool front=false,mic=false,active=false,live=false,paused=false,torch=false,flash=false,scanned=false;
   int height=720, fps=30, generation=0;
   String status='Connect to the same Wi-Fi as your computer.';
-  Timer? watchdog;
+  Timer? watchdog, expiry;
+  RawDatagramSocket? receiver;
+  String? invite;
+  List<String> addresses=[];
+  int inviteGeneration=0;
+  void closeInvite(){
+    inviteGeneration++; receiver?.close();receiver=null;invite=null;expiry?.cancel();
+  }
+  Future<void> showCode([String? selected])async{
+    closeInvite();
+    final attempt=inviteGeneration;
+    try{
+      final interfaces=await NetworkInterface.list(type:InternetAddressType.IPv4);
+      final ips=interfaces.expand((i)=>i.addresses).map((ip)=>ip.address).where((ip)=>Pair.parse('LS1|$ip|'+('a'*64)+'|'+('b'*64))!=null).toList();
+      if(!mounted||attempt!=inviteGeneration)return;
+      if(ips.isEmpty)throw const SocketException('No local network');
+      final ip=selected??ips.first;
+      final rng=Random.secure();
+      final bytes=List<int>.generate(32,(_)=>rng.nextInt(256));
+      final key=bytes.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
+      final udp=await RawDatagramSocket.bind(InternetAddress(ip),47330);
+      if(!mounted||attempt!=inviteGeneration){udp.close();return;}
+      receiver=udp;
+      setState((){addresses=ips;invite='LSP1|$ip|$key';status='Select Scan phone QR on the PC. Code expires in two minutes.';});
+      expiry=Timer(const Duration(minutes:2),(){if(mounted){closeInvite();setState(()=>status='Code expired. Try again.');}});
+      udp.listen((event){
+        if(event!=RawSocketEvent.read || attempt!=inviteGeneration)return;
+        final d=udp.receive();
+        if(d==null||d.data.length>180)return;
+        final parts=ascii.decode(d.data,allowInvalid:true).split('|');
+        if(parts.any((part)=>part.codeUnits.any((x)=>x>127))||parts.length!=4||parts[0]!='LSR1'||parts[1]!=d.address.address)return;
+        final expected=Hmac(sha256,bytes).convert(ascii.encode(parts.take(3).join('|'))).toString();
+        if(parts[3]!=expected)return;
+        final result=Pair.parse('LS1|${parts[1]}|${parts[2]}|$key');
+        if(result==null)return;
+        closeInvite();
+        if(mounted)setState((){pair=result;status='Confirm this is your computer.';});
+      },onError:(Object _){if(mounted&&attempt==inviteGeneration){closeInvite();setState(()=>status='Check local network access.');}});
+    }catch(_){if(mounted&&attempt==inviteGeneration)setState(()=>status='Join a private Wi-Fi network or use Scan QR Code.');}
+  }
   @override void initState(){
     super.initState(); WidgetsBinding.instance.addObserver(this);
     initialized=video.initialize();
@@ -55,7 +96,7 @@ class PhoneState extends State<StudioPhone> with WidgetsBindingObserver{
   }
   @override void dispose(){
     WidgetsBinding.instance.removeObserver(this);
-    clear(); scanner?.dispose(); video.dispose(); super.dispose();
+    closeInvite();clear(); scanner?.dispose(); video.dispose(); super.dispose();
   }
   void clear(){
     generation++; watchdog?.cancel();
@@ -184,10 +225,15 @@ class PhoneState extends State<StudioPhone> with WidgetsBindingObserver{
     return Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(mainAxisAlignment:MainAxisAlignment.center,children:[Image.asset('logo.png',width:44),const SizedBox(width:12),const Text('LensSync',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold))]),
       const SizedBox(height:22),
-      if(!active&&pair==null)const Text('Your phone.\nYour webcam.\nAnywhere.',textAlign:TextAlign.center,style:TextStyle(fontSize:40,fontWeight:FontWeight.bold)),
+      if(!active&&pair==null&&invite==null)const Text('Your phone.\nYour webcam.\nAnywhere.',textAlign:TextAlign.center,style:TextStyle(fontSize:40,fontWeight:FontWeight.bold)),
       if(active&&media!=null)ClipRRect(borderRadius:BorderRadius.circular(22),child:SizedBox(height:MediaQuery.sizeOf(context).height*.52,child:RTCVideoView(video,mirror:front))),
       Padding(padding:const EdgeInsets.symmetric(vertical:22),child:Text(status,textAlign:TextAlign.center,style:TextStyle(color:live?Colors.greenAccent:Colors.white70,fontSize:17))),
-      if(pair==null)FilledButton.icon(onPressed:()=>setState((){scanned=false;scanner=MobileScannerController();status='Point at the QR on your PC.';}),icon:const Icon(Icons.qr_code_scanner),label:const Padding(padding:EdgeInsets.all(16),child:Text('Scan QR Code'))),
+      if(invite!=null)...[
+        Center(child:QrImageView(data:invite!,size:270,backgroundColor:Colors.white,padding:const EdgeInsets.all(18))),
+        if(addresses.length>1)DropdownButton<String>(value:invite!.split('|')[1],items:addresses.map((ip)=>DropdownMenuItem(value:ip,child:Text(ip))).toList(),onChanged:(ip)=>showCode(ip)),
+        TextButton(onPressed:(){closeInvite();setState(()=>status='Ready to pair.');},child:const Text('Cancel'))],
+      if(pair==null&&invite==null)FilledButton.icon(onPressed:()=>setState((){closeInvite();scanned=false;scanner=MobileScannerController();status='Point at the QR on your PC.';}),icon:const Icon(Icons.qr_code_scanner),label:const Padding(padding:EdgeInsets.all(16),child:Text('Scan QR Code'))),
+      if(pair==null&&invite==null)TextButton.icon(onPressed:()=>showCode(),icon:const Icon(Icons.qr_code),label:const Text('Show my QR code')),
       if(pair!=null&&!active)...[
         Text('Computer • '+pair!.address),
         SwitchListTile(title:const Text('Front camera'),value:front,onChanged:(v)=>setState(()=>front=v)),
