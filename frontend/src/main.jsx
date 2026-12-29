@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
-import { Link } from './link.js'
+import { Link, direct } from './link.js'
 import { iceServers } from './config.js'
 import { clock, Library, Photo, useCaptures } from './captures.jsx'
 import CameraPage from './phone.jsx'
@@ -43,7 +43,7 @@ function preferredTheme() {
 }
 
 import { Mobile } from './mobile'
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
+if (!direct && import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => {})
 const phone =
   (location.pathname === '/' &&
@@ -138,6 +138,24 @@ function Settings({ turn, setTurn, close, active }) {
 }
 
 function Help() {
+  if (direct)
+    return (
+      <div className="stack">
+        <b>Pair over private Wi-Fi</b>
+        <p>
+          Connect both devices to the same Wi-Fi. Choose the PC address in the toolbar. Allow LensSync on
+          private networks when Windows asks.
+        </p>
+        <p>
+          In the LensSync phone app tap Scan QR Code, scan your PC, choose camera and microphone, then tap
+          Start Camera.
+        </p>
+        <p>
+          Choose Start virtual camera, then LensSync Virtual Camera in your meeting app. Route microphone
+          requires an installed audio cable.
+        </p>
+      </div>
+    )
   return (
     <div className="stack help">
       <b>1. Open the studio on your computer</b>
@@ -169,7 +187,7 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
   const { phase, ticket, until, error, attempt } = state
-  const link = ticket && location.origin + '/camera#' + ticket
+  const link = direct ? ticket : ticket && location.origin + '/camera#' + ticket
   const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   useEffect(() => {
     setCopied(false)
@@ -309,14 +327,16 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
     <aside className="card pairing">
       <h2>Connect your phone</h2>
       <p>Open LensSync on your phone and tap Scan QR Code.</p>
-      <input
-        maxLength={36}
-        aria-label="Computer name"
-        placeholder="Computer name (optional)"
-        onChange={(e) => {
-          if (connection.current) connection.current.displayName = e.target.value.trim()
-        }}
-      />
+      {!direct && (
+        <input
+          maxLength={36}
+          aria-label="Computer name"
+          placeholder="Computer name (optional)"
+          onChange={(e) => {
+            if (connection.current) connection.current.displayName = e.target.value.trim()
+          }}
+        />
+      )}
       <div className="qr">
         <div className="corners" />
         <QRCodeSVG
@@ -344,11 +364,17 @@ function Pairing({ connection, state, reset, disconnect, notify, stream }) {
           Approve only if phone shows {state.challenge}
         </button>
       )}
-      <div className="or">or</div>
-      <button className="primary" onClick={copy}>
-        {copied ? <Check /> : <Link2 />}
-        {copied ? 'Link copied' : 'Copy pairing link'}
-      </button>
+      {direct ? (
+        <small>Direct Wi-Fi · No internet required</small>
+      ) : (
+        <>
+          <div className="or">or</div>
+          <button className="primary" onClick={copy}>
+            {copied ? <Check /> : <Link2 />}
+            {copied ? 'Link copied' : 'Copy pairing link'}
+          </button>
+        </>
+      )}
       {manual && (
         <input aria-label="Pairing link" value={link} readOnly onFocus={(e) => e.target.select()} autoFocus />
       )}
@@ -407,10 +433,12 @@ function Studio({
               {hidden ? 'Show' : 'Hide'} preview
             </button>
           )}
-          <button className="secondary" onClick={settings}>
-            <Settings2 />
-            Settings
-          </button>
+          {!direct && (
+            <button className="secondary" onClick={settings}>
+              <Settings2 />
+              Settings
+            </button>
+          )}
         </div>
         <div className="workspace">
           <section className={'card deck' + (wide ? ' wide' : '')} ref={screen}>
@@ -592,7 +620,7 @@ function App() {
             </nav>
           )}
           <div className="tools">
-            {!phone && (
+            {!direct && !phone && (
               <Button title="Phone mode" icon={Smartphone} onClick={() => location.assign('/camera')} />
             )}
             {phone && !ticket && (

@@ -1,7 +1,9 @@
 import { delayFor, endpoints, iceServers } from './config.js'
 
+export const direct = location.hostname === 'studio.lenssync.invalid' && !!window.chrome?.webview
 const expired = 'This link expired or has already been used. Scan a fresh code from the studio.'
 const messages = {
+  lan: 'Connect to a private Wi-Fi network and click Refresh Wi-Fi. Close other LensSync instances using port 47329.',
   expired,
   invalid: 'Signaling was interrupted. Create a new link.',
   busy: 'The server is at capacity. Wait a minute and try again.',
@@ -25,6 +27,26 @@ export class Link {
     if (this.done || this.connecting) return
     this.connecting = true
     this.update({ phase: this.token ? 'reconnecting' : 'starting', attempt: this.attempt })
+    if (direct) {
+      const bridge = window.chrome.webview
+      const id = crypto.randomUUID()
+      const receive = ({ data }) => {
+        if (this.done || data?.direct !== id) return
+        this.queue = this.queue
+          .then(() => {
+            if (!this.done) return this.receive(data.packet)
+          })
+          .catch(() => this.finish('Could not negotiate the local stream. Scan again.'))
+      }
+      bridge.addEventListener('message', receive)
+      this.socket = {
+        readyState: WebSocket.OPEN,
+        send: (raw) => bridge.postMessage({ direct: id, packet: JSON.parse(raw) }),
+        close: () => bridge.removeEventListener('message', receive),
+      }
+      this.send({ type: 'create' })
+      return
+    }
     let urls
     try {
       urls = endpoints(location.origin, import.meta.env.VITE_API_URL, import.meta.env.VITE_WS_URL)
@@ -124,7 +146,7 @@ export class Link {
         this.ready = true
         this.update({ phase: this.pc ? 'reconnecting' : 'connecting', ticket: null })
         if (!this.pc) this.openPeer()
-        this.watch(18000)
+        this.watch(direct && !this.pc.remoteDescription ? 45000 : 18000)
         if (this.camera) {
           if (this.pc.signalingState === 'have-local-offer') {
             await this.pc.setLocalDescription({ type: 'rollback' })
@@ -280,6 +302,10 @@ export class Link {
   }
 
   failIce() {
+    if (direct)
+      return this.finish(
+        'Check both devices are on the same private Wi-Fi and allow LensSync on private networks.',
+      )
     this.send({ type: 'ice-failed' })
     this.finish(
       this.turn?.urls

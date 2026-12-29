@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location "$PSScriptRoot/.."
 $version = ([xml](Get-Content desktop/Directory.Build.props -Raw)).Project.PropertyGroup.Version
+Push-Location frontend
+try { npm ci --no-audit; npm run build } finally { Pop-Location }
 dotnet run --project desktop/LensSync.Tests -c Release
 dotnet publish desktop/LensSync.Desktop -r win-x64 -c Release --self-contained -o out/app
 cmake -S native/virtual-camera -B out/camera -A x64

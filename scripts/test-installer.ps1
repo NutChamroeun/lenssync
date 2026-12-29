@@ -14,6 +14,7 @@ Invoke-Setup "$PWD\out\LensSync-Setup.exe"
 try {
     if (!(Test-Path $key)) { throw 'Missing camera registration' }
     if (!(Test-Path "$target\LensSync.Desktop.exe")) { throw 'Missing desktop executable' }
+    if (!(Test-Path "$target\Studio\index.html")) { throw "Missing offline studio" }
     & ./out/camera/Release/CameraProbe.exe
     if ($LASTEXITCODE -ne 0) { throw "DirectShow probe exited with $LASTEXITCODE" }
 } finally {

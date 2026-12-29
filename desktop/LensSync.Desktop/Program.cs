@@ -2,6 +2,8 @@ using ControlBase = System.Windows.Controls.Control;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Reflection;
+using System.Text.Json;
+using System.Net;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -27,7 +29,38 @@ class Studio : Window
     CoreWebView2SharedBuffer? buffer;
     MemoryMappedFile? output;
     MemoryMappedViewAccessor? writer;
-    Uri? origin;
+    readonly Uri origin = new("https://studio.lenssync.invalid/");
+    DirectSession? direct;
+    string? sessionId;
+    void Disconnect(){
+        direct?.Dispose();
+        direct=null;
+        sessionId=null;
+        Stop();
+    }
+    void Signal(string json, IPAddress? address){
+        using var doc=JsonDocument.Parse(json);
+        if(doc.RootElement.ValueKind!=JsonValueKind.Object || !doc.RootElement.TryGetProperty("direct",out var key))return;
+        var id=key.GetString();
+        if(!Guid.TryParse(id,out _))return;
+        var packet=doc.RootElement.GetProperty("packet");
+        var type=packet.GetProperty("type").GetString();
+        if(type=="create"){
+            Disconnect();
+            sessionId=id;
+            void Reply(object response){
+                if(id==sessionId)view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new{direct=id,packet=response}));
+            }
+            try{
+                if(address==null)throw new IOException();
+                direct=new DirectSession(address,raw=>Dispatcher.InvokeAsync(()=>Reply(JsonSerializer.Deserialize<JsonElement>(raw))));
+                Reply(new{type="session",ticket=direct.Code,ttl=300000,stun=""});
+            }catch(Exception){Reply(new{type="error",reason="lan"});}
+        }else if(id==sessionId){
+            if(type is "leave" or "ice-failed") Disconnect();
+            else if(type is "answer" or "candidate" or "restart") direct?.Send(packet.GetRawText());
+        }
+    }
 
     [STAThread]
     static void Main() => new System.Windows.Application().Run(new Studio());
@@ -37,11 +70,11 @@ class Studio : Window
         Title = "LensSync Desktop";
         Width = 1180; Height = 830; MinWidth = 800; MinHeight = 560;
         Directory.CreateDirectory(folder);
-        string config = Path.Combine(folder,"origin.txt");
+
         var root = new DockPanel();
-        var bar = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(8) };
-        var address = new TextBox { Width = 260, Text = File.Exists(config) ? File.ReadAllText(config) : "https://", Padding = new Thickness(6) };
-        var connect = new Button { Content = "Open studio" };
+        var bar = new System.Windows.Controls.WrapPanel { Margin = new Thickness(8) };
+        var address = new System.Windows.Controls.ComboBox { Width=155, ItemsSource=DirectSession.Addresses(),SelectedIndex=0 };
+        var connect = new Button { Content = "Refresh Wi-Fi" };
         var cable = new Button { Content = "Route microphone", IsEnabled = false };
         var startup = new System.Windows.Controls.CheckBox { Content = "Launch on startup", VerticalAlignment = VerticalAlignment.Center };
         using var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -62,7 +95,7 @@ class Studio : Window
         tray.ContextMenuStrip.Items.Add("Show LensSync", null, (_,_)=>{ Show(); WindowState=WindowState.Normal; });
         tray.ContextMenuStrip.Items.Add("Exit",null,(_,_)=>Close());
         StateChanged += (_,_)=>{ if(WindowState==WindowState.Minimized) Hide(); };
-        Closed += (_,_)=>{ Stop(); tray.Dispose(); view.Dispose(); };
+        Closed += (_,_)=>{ Disconnect(); tray.Dispose(); view.Dispose(); };
         toggle.Click += (_,_)=>{
             if(output!=null){ Stop(); return; }
             try {
@@ -76,20 +109,22 @@ class Studio : Window
         };
         cable.Click += async (_,_) => await view.ExecuteScriptAsync("window.routeLensSyncAudio()");
         connect.Click += (_,_)=>{
-            try {
-                origin = Origin.Parse(address.Text);
-                File.WriteAllText(config,origin.AbsoluteUri);
-                view.CoreWebView2.Navigate(origin+"?studio");
-            } catch(Exception ex){ System.Windows.MessageBox.Show(ex.Message); }
+            address.ItemsSource=DirectSession.Addresses();
+            address.SelectedIndex=0;
+            view.CoreWebView2?.Navigate(origin+"index.html?studio");
+        };
+        address.SelectionChanged += (_,_)=>{
+            if(address.SelectedIndex>=0)view.CoreWebView2?.Navigate(origin+"index.html?studio");
         };
         Loaded += async (_,_)=>{
             try {
                 await view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null,Path.Combine(folder,"profile")));
                 var core=view.CoreWebView2;
+                core.SetVirtualHostNameToFolderMapping(origin.Host,Path.Combine(AppContext.BaseDirectory,"Studio"),CoreWebView2HostResourceAccessKind.Deny);
                 core.NewWindowRequested += (_,e)=>e.Handled=true;
                 core.NavigationStarting += (_,e)=>{
                     if(origin==null || !Origin.Allows(origin,e.Uri)){e.Cancel=true;return;}
-                    Stop(); toggle.IsEnabled=cable.IsEnabled=false;
+                    Disconnect(); toggle.IsEnabled=cable.IsEnabled=false;
                 };
                 core.NavigationCompleted += async (_,e)=>{
                     if(!e.IsSuccess || origin==null || !Origin.Allows(origin,core.Source)) return;
@@ -100,7 +135,12 @@ class Studio : Window
                     toggle.IsEnabled=cable.IsEnabled=true;
                 };
                 core.WebMessageReceived += (_,e)=>{
-                    if(writer==null || buffer==null || origin==null || !Origin.Allows(origin,e.Source) || e.WebMessageAsJson!="\"frame\"") return;
+                    if(!Origin.Allows(origin,e.Source))return;
+                    if(e.WebMessageAsJson!="\"frame\""){
+                        Signal(e.WebMessageAsJson,address.SelectedItem as IPAddress);
+                        return;
+                    }
+                    if(writer==null || buffer==null)return;
                     using var input=buffer.OpenStream();
                     input.ReadExactly(frame);
                     writer.Write(0,0L);
@@ -108,7 +148,7 @@ class Studio : Window
                     writer.Write(0,Environment.TickCount64);
                     core.PostWebMessageAsString("next");
                 };
-                if(File.Exists(config)) connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                core.Navigate(origin+"index.html?studio");
             } catch(Exception ex){System.Windows.MessageBox.Show("Check WebView2 Runtime. "+ex.Message);}
         };
     }
