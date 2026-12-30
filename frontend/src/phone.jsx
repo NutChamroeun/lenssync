@@ -436,6 +436,7 @@ export default function CameraPage({ ticket, turn, notify, cancel, scanned }) {
         {state.phase === 'idle' && (
           <>
             <p>
+              {import.meta.env.MODE === 'standalone' && 'PeerJS helps these two browsers connect. '}
               Only start for your own computer. It can view and record your stream. Locking the screen or
               switching apps may interrupt it.
             </p>

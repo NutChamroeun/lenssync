@@ -48,6 +48,7 @@ function preferredTheme() {
   return matchMedia('(prefers-color-scheme: dark)').matches
 }
 
+const standalone = import.meta.env.MODE === 'standalone'
 const phone =
   !desktop &&
   phoneHome(
@@ -61,7 +62,13 @@ if (phone) {
   document.title = 'Phone camera — LensSync'
 }
 const temporary = document.querySelector('meta[name="lenssync-quick"]')
-if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.chrome?.webview && !temporary) {
+if (
+  !standalone &&
+  import.meta.env.PROD &&
+  'serviceWorker' in navigator &&
+  !window.chrome?.webview &&
+  !temporary
+) {
   navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
 }
 
@@ -154,6 +161,37 @@ function Settings({ turn, setTurn, close, active }) {
 }
 
 function Help() {
+  if (standalone)
+    return (
+      <div className="stack help">
+        <b>1. Open LensSync on both devices</b>
+        <p>
+          Use the same signed-in account in Safari or Chrome on your phone and on your computer. Open
+          Studio mode on the computer and Phone mode on the phone.
+        </p>
+        <b>2. Scan the studio code</b>
+        <p>
+          Tap Scan QR Code on the phone. You can also enter the eight digits and approve the matching
+          numbers on your computer. Codes expire in five minutes.
+        </p>
+        <b>3. Tap Start camera</b>
+        <p>
+          Keep your phone unlocked. The computer can save photos and clips locally. Stop camera releases
+          your camera and microphone.
+        </p>
+        <b>Privacy and network</b>
+        <p>
+          PeerJS receives temporary IDs and network details during pairing. The private QR secret stays
+          on your devices. Media travels over encrypted WebRTC. Use the same Wi-Fi for best results.
+          Restricted networks may require TURN on both devices.
+        </p>
+        <b>Meet and Zoom</b>
+        <p>
+          For a virtual camera, open LensSync Desktop on Windows and select Show phone QR code. Scan that
+          separate code with your phone’s built-in Camera app.
+        </p>
+      </div>
+    )
   return (
     <div className="stack help">
       <b>1. Open the studio on your computer</b>
@@ -195,7 +233,7 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
   const { phase, ticket, until, error, attempt } = state
   const [large, setLarge] = useState(false)
   const origin = desktop?.quickKey ? desktop.server : location.origin
-  const link = ticket && origin + '/camera#' + ticket
+  const link = ticket && origin + (standalone ? '/camera/#' : '/camera#') + ticket
   const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   useEffect(() => {
     setCopied(false)
@@ -339,8 +377,16 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
     <aside className="card pairing">
       <h2>Connect your phone</h2>
       <p>
-        Scan with your phone’s Camera app
-        {desktop?.quickKey ? ' and open the temporary link.' : ' or tap Scan QR Code in LensSync.'}
+        {standalone ? (
+          <>
+            Open this site on your phone and tap <b>Scan QR Code</b>.
+          </>
+        ) : (
+          <>
+            Scan with your phone’s Camera app
+            {desktop?.quickKey ? ' and open the temporary link.' : ' or tap Scan QR Code in LensSync.'}
+          </>
+        )}
       </p>
       <button
         className="qr"
@@ -379,6 +425,11 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
         {copied ? <Check /> : <Link2 />}
         {copied ? 'Link copied' : 'Copy pairing link'}
       </button>
+      {standalone && (
+        <small className="web-privacy">
+          PeerJS helps your devices connect. Video goes directly to this browser by default.
+        </small>
+      )}
       {manual && (
         <input
           aria-label="Pairing link"
@@ -491,7 +542,11 @@ function Studio({
                 <div className="placeholder">
                   <img src="/pair.svg" alt="" />
                   <h2>Waiting for camera</h2>
-                  <p>Your live preview will appear here</p>
+                  <p>
+                    {standalone
+                      ? 'Pair a phone to see your live preview.'
+                      : 'Your live preview will appear here'}
+                  </p>
                 </div>
               )}
               <span className={'badge ' + (live ? 'live' : '')}>

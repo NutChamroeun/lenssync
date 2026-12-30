@@ -43,9 +43,15 @@ export function iceServers(stun, turn) {
 export function pairingTicket(raw, origin) {
   const { protocol, hostname } = new URL(origin)
   if (protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return null
-  const prefix = origin + '/camera#'
+  const standalone = import.meta.env?.MODE === 'standalone'
+  const prefix =
+    origin +
+    (standalone && typeof raw === 'string' && raw.startsWith(origin + '/camera/#')
+      ? '/camera/#'
+      : '/camera#')
   if (typeof raw !== 'string' || !raw.startsWith(prefix)) return null
   const secret = raw.slice(prefix.length)
+  if (standalone && !/^\d{8}[\w-]{35}$/.test(secret)) return null
   return /^[\w-]{43}$/.test(secret) ? secret : null
 }
 

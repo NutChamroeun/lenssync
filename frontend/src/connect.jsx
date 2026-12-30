@@ -13,7 +13,7 @@ import Scanner from './scanner.jsx'
 import { pairingTicket, endpoints } from './config.js'
 import CameraPage from './phone.jsx'
 
-function Manual({ mode, accept, cancel }) {
+function Manual({ mode, accept, cancel, turn }) {
   const code = mode === 'code'
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
@@ -21,6 +21,25 @@ function Manual({ mode, accept, cancel }) {
   const [match, setMatch] = useState('')
   useEffect(() => {
     if (!socket) return
+    if (import.meta.env.MODE === 'standalone') {
+      let cleanup,
+        closed = false
+      const failed = (message) => {
+        if (closed) return
+        setSocket(null)
+        setMatch('')
+        setError(message)
+      }
+      import('./browser-pair.js')
+        .then(({ askForCode }) => {
+          if (!closed) cleanup = askForCode(value, turn, setMatch, accept, failed)
+        })
+        .catch(() => failed('Cannot connect to the pairing service. Try again.'))
+      return () => {
+        closed = true
+        cleanup?.()
+      }
+    }
     const timeout = setTimeout(() => socket.close(), 45000)
     socket.onopen = () => socket.send(JSON.stringify({ type: 'manual', code: value }))
     socket.onmessage = ({ data }) => {
@@ -54,6 +73,7 @@ function Manual({ mode, accept, cancel }) {
       const ticket = pairingTicket(value.trim(), location.origin)
       return ticket ? accept(ticket) : setError('Paste a complete pairing link from this LensSync site.')
     }
+    if (import.meta.env.MODE === 'standalone') return setSocket(true)
     try {
       setSocket(
         new WebSocket(
@@ -151,7 +171,7 @@ export default function Connect({ initial, ...props }) {
         }}
       />
     )
-  if (mode !== 'home') return <Manual {...{ mode, accept, cancel }} />
+  if (mode !== 'home') return <Manual {...{ mode, accept, cancel }} turn={props.turn} />
   return (
     <>
       <main className="connect stack">
@@ -183,7 +203,11 @@ export default function Connect({ initial, ...props }) {
         <section className="instructions">
           <h2>How to connect</h2>
           <ol>
-            <li>Open LensSync on your computer.</li>
+            <li>
+              {import.meta.env.MODE === 'standalone'
+                ? 'Open this site on your computer.'
+                : 'Open LensSync on your computer.'}
+            </li>
             <li>Scan the QR code in Camera Studio.</li>
             <li>
               Choose your devices and tap <b>Start camera</b>.
@@ -194,6 +218,12 @@ export default function Connect({ initial, ...props }) {
             Only pair with your own computer.
           </small>
         </section>
+        {import.meta.env.MODE === 'standalone' && (
+          <small className="web-privacy">
+            PeerJS helps the two browsers connect. Your video and audio stay between the devices unless
+            you configure a TURN relay.
+          </small>
+        )}
         {install && (
           <button
             className="secondary"

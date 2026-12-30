@@ -501,3 +501,11 @@ input[type='range'] {
   text-align: center;
   font-weight: 600;
 }
+
+.web-privacy {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  margin: 14px auto 0;
+  max-width: 340px;
+  text-align: center;
+}

@@ -1,16 +1,24 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     {
       name: 'lenssync-shell',
       apply: 'build',
       writeBundle({ dir }, bundle) {
+        if (mode === 'standalone') {
+          // Direct navigation works on static hosts that do not support SPA rewrites.
+          for (const page of ['studio', 'camera', 'library']) {
+            mkdirSync(join(dir, page), { recursive: true })
+            copyFileSync(join(dir, 'index.html'), join(dir, page, 'index.html'))
+          }
+          return
+        }
         const files = [
           'index.html',
           'manifest.webmanifest',
@@ -38,4 +46,4 @@ export default defineConfig({
       '/ws': { target: 'ws://localhost:9000', ws: true },
     },
   },
-})
+}))

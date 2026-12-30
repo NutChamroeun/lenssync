@@ -22,10 +22,32 @@ export class Link {
     this.connect()
   }
 
+  async connectBrowser() {
+    try {
+      const { BrowserPair } = await import('./browser-pair.js')
+      if (this.done) return
+      this.browserPair = new BrowserPair({
+        ticket: this.ticket,
+        turn: this.turn,
+        receive: (data) => {
+          this.queue = this.queue
+            .then(() => {
+              if (!this.done) return this.receive(data)
+            })
+            .catch(() => this.finish('Could not negotiate video. Pair again from the same network.'))
+        },
+        fail: (message, phase) => this.finish(message, phase),
+      })
+    } catch {
+      this.finish('Cannot open browser pairing. Use a new code from this site in Chrome or Safari.')
+    }
+  }
+
   async connect() {
     if (this.done || this.connecting) return
     this.connecting = true
     this.update({ phase: this.token ? 'reconnecting' : 'starting', attempt: this.attempt })
+    if (import.meta.env.MODE === 'standalone') return this.connectBrowser()
     let urls
     try {
       urls = endpoints(
@@ -89,6 +111,7 @@ export class Link {
   }
 
   send(message) {
+    if (this.browserPair) return this.browserPair.send(message)
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message))
   }
 
@@ -275,7 +298,7 @@ export class Link {
 
   recover() {
     if (this.done || this.pc?.connectionState === 'connected') return
-    if (!this.socket) return this.retry()
+    if (!this.socket && !this.browserPair) return this.retry()
     if (!this.ready) {
       if (++this.restarts > 4)
         return this.finish('Your peer went offline. Reopen the studio and pair again.')
@@ -323,6 +346,7 @@ export class Link {
     if (this.channel?.readyState === 'open') this.channel.send('end')
     this.send({ type: 'leave' })
     this.socket?.close()
+    this.browserPair?.close()
     this.pc?.close()
     this.stream?.getTracks().forEach((track) => track.stop())
   }
