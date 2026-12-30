@@ -124,3 +124,22 @@ test('untrusted scans, camera release on cancel, denial and mode switch', async 
   await expect(phone.locator('.qr')).toBeVisible()
   await phone.close()
 })
+
+test('a denied scan offers manual entry directly and never requests a microphone', async ({
+  browser,
+}) => {
+  const phone = await browser.newPage(mobile)
+  await phone.addInitScript(() => {
+    window.access = []
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      window.access.push(constraints.audio)
+      throw new DOMException('blocked', 'NotAllowedError')
+    }
+  })
+  await phone.goto('/')
+  await phone.locator('.scan-action').click()
+  await phone.getByText('Enter pairing code').click()
+  await expect(phone.getByLabel('8-digit code on your computer')).toBeVisible()
+  expect(await phone.evaluate(() => window.access)).toEqual([false])
+  await phone.close()
+})

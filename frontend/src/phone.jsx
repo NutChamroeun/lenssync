@@ -50,7 +50,7 @@ function Format({ quality, fps, change }) {
   )
 }
 
-export default function CameraPage({ ticket, turn, notify, cancel }) {
+export default function CameraPage({ ticket, turn, notify, cancel, scanned }) {
   const [state, setState] = useState({ phase: 'idle' })
   const [side, setSide] = useState('environment')
   const [mic, setMic] = useState(false)
@@ -427,6 +427,11 @@ export default function CameraPage({ ticket, turn, notify, cancel }) {
           <Camera size={34} />
         </div>
         <h1>Phone camera</h1>
+        {scanned && state.phase === 'idle' && (
+          <small role="status" className="recognised-code">
+            QR code scanned · Camera off
+          </small>
+        )}
         {state.error && <p role="alert">{state.error}</p>}
         {state.phase === 'idle' && (
           <>

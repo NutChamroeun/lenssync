@@ -11,6 +11,11 @@ Invoke-Setup "$PSScriptRoot\..\artifacts\LensSync-Setup.exe"
 $path = (Get-Item "$key\InprocServer32").GetValue('')
 if ($path -ne "$root\LensSync.Camera.dll" -or !(Test-Path $path)) { throw 'Wrong camera COM path' }
 if (!(Test-Path "$root\ui\index.html")) { throw 'Missing web bundle' }
+foreach ($file in @('runtime/bin/java.exe','cloudflared.exe','lenssync-backend.jar')) {
+    if (!(Test-Path "$root/$file")) { throw "Missing $file" }
+}
+node "$PSScriptRoot/test-quick.mjs" "$root"
+if ($LASTEXITCODE -ne 0) { throw 'Installed quick pairing check failed' }
 $desktop = Start-Process -FilePath "$root\LensSync.Desktop.exe" -PassThru
 if (!$desktop.WaitForInputIdle(15000)) { throw 'No WPF message loop' }
 Start-Sleep -Seconds 2

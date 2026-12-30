@@ -291,6 +291,7 @@ header {
 }
 .manual-code {
   display: flex;
+  flex-wrap: wrap;
   width: 100%;
   align-items: center;
   justify-content: center;
@@ -494,4 +495,9 @@ input[type='range'] {
   .desktop .tools {
     gap: 10px;
   }
+}
+.recognised-code {
+  color: var(--accent);
+  text-align: center;
+  font-weight: 600;
 }

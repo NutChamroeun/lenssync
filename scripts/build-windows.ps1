@@ -30,6 +30,22 @@ if (Test-Path artifacts/app) {
 }
 Invoke-BuildStep dotnet @('publish','desktop/LensSync.Desktop','-c',$Configuration,'-r','win-x64','--self-contained','true','-o','artifacts/app','-p:DebugType=None')
 Copy-Item "artifacts/native/$Configuration/LensSync.Camera.dll" artifacts/app/
+# Temporary phone links must not install a PWA or retain the ephemeral origin.
+$index = 'artifacts/app/ui/index.html'
+(Get-Content -Raw $index).Replace('<head>', '<head><meta name="lenssync-quick" content="true">') | Set-Content $index -Encoding utf8
+# Bundle the same single-room server for the optional, user-started Quick Tunnel.
+if ($env:JAVA_HOME_21_X64) { $env:JAVA_HOME = $env:JAVA_HOME_21_X64 }
+if (!(Test-Path "$env:JAVA_HOME/bin/jlink.exe")) { throw 'Set JAVA_HOME to a Java 21 JDK.' }
+Invoke-BuildStep mvn.cmd @('-B','-ntp','-f','backend/pom.xml','clean','verify')
+Copy-Item backend/target/lenssync-backend.jar artifacts/app/
+Invoke-BuildStep "$env:JAVA_HOME/bin/jlink.exe" @('--add-modules','java.se,jdk.unsupported,jdk.crypto.ec,jdk.charsets,jdk.zipfs,jdk.management,jdk.naming.dns','--no-header-files','--no-man-pages','--strip-debug','--output','artifacts/app/runtime')
+Invoke-BuildStep node @('scripts/test-quick.mjs')
+$helper = 'artifacts/app/cloudflared.exe'
+Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe' -OutFile $helper
+if ((Get-FileHash $helper).Hash -ne '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264') {
+    throw 'Unexpected cloudflared digest'
+}
+Invoke-WebRequest 'https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.2/LICENSE' -OutFile 'artifacts/app/cloudflared-LICENSE.txt'
 foreach ($file in @('ui/index.html','LensSync.Desktop.exe','LensSync.Camera.dll','WebView2Loader.dll')) {
     if (!(Test-Path "artifacts/app/$file")) { throw "Missing $file" }
 }

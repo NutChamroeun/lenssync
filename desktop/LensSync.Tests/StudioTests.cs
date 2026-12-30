@@ -37,3 +37,24 @@ public class StudioTests
         Assert.False(pixels.AsSpan().ContainsAnyExcept((byte)0));
     }
 }
+
+public class QuickSessionTests
+{
+    [Theory]
+    [InlineData("INF | https://blue-lens-5.trycloudflare.com    |", "https://blue-lens-5.trycloudflare.com")]
+    [InlineData("https://blue-lens-5.trycloudflare.com.attacker.test", null)]
+    [InlineData("https://evil.test/?url=https://blue-lens-5.trycloudflare.com", null)]
+    [InlineData("http://blue-lens-5.trycloudflare.com", null)]
+    [InlineData("https://blue-lens-5.trycloudflare.com/start", null)]
+    public void AcceptsOnlyAnExactQuickTunnelUrl(string line, string? expected) =>
+        Assert.Equal(expected, QuickSession.ParseAddress(line));
+
+    [Fact]
+    public void EachLaunchGetsItsOwnPrivateKey()
+    {
+        using var a = new QuickSession();
+        using var b = new QuickSession();
+        Assert.Matches("^[0-9A-F]{64}$", a.Key);
+        Assert.NotEqual(a.Key, b.Key);
+    }
+}

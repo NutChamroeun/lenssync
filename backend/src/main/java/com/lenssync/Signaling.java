@@ -32,9 +32,12 @@ public class Signaling extends TextWebSocketHandler {
     private static final int MAX_ROOMS = 64;
     private static final long REJOIN_MS = 150_000;
 
-    Signaling(ObjectMapper json, @Value("${lenssync.session-expiration}") Duration lifetime,
+    private final Optional<QuickPairing> quick;
+
+    Signaling(ObjectMapper json, Optional<QuickPairing> quick, @Value("${lenssync.session-expiration}") Duration lifetime,
               @Value("${lenssync.stun-url}") String stun) {
         this.json = json;
+        this.quick = quick;
         this.stun = stun;
         if (!stun.isBlank() && !stun.matches("stuns?:[^/\\s@]+"))
             throw new IllegalArgumentException("Invalid LENSSYNC_STUN_URL");
@@ -213,7 +216,11 @@ public class Signaling extends TextWebSocketHandler {
                 return;
             }
             case "create" -> {
-                if (rooms.size() >= MAX_ROOMS) {
+                if (quick.isPresent() && !quick.get().canCreate(data.path("key").asText())) {
+                    reject(c, "invalid", out);
+                    return;
+                }
+                if (rooms.size() >= (quick.isPresent() ? 1 : MAX_ROOMS)) {
                     reject(c, "busy", out);
                     return;
                 }

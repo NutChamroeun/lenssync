@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private Receiver? receiver;
     private WebView2? web;
     private Studio? current;
+    private QuickSession? quick;
     private WindowState previousState;
     private bool fullScreen;
 
@@ -71,6 +72,7 @@ public partial class MainWindow : Window
                 AutoStart.IsChecked = key?.GetValue("LensSync") != null;
                 if (!File.Exists(Config)) return;
                 var saved = JsonSerializer.Deserialize<Studio>(File.ReadAllText(Config))!;
+                Advanced.IsExpanded = true;
                 Site.Text = saved.Site;
                 Server.Text = saved.Server;
                 DisplayName.Text = saved.Name;
@@ -91,7 +93,7 @@ public partial class MainWindow : Window
     {
         Browser.Visibility = Visibility.Collapsed;
         Setup.Visibility = Cancel.Visibility = Visibility.Visible;
-        Status.Text = "Saving server or display name changes will disconnect the current phone.";
+        Status.Text = "Opening a new session will disconnect the current phone.";
     }
 
     private void Return(object sender, RoutedEventArgs e)
@@ -116,21 +118,58 @@ public partial class MainWindow : Window
         catch (Exception error) { Status.Text = error.Message; }
     }
 
-    private async Task Connect(Studio studio)
+    private void EndQuick()
     {
-        Open.IsEnabled = false;
+        var session = quick;
+        quick = null;
+        session?.Dispose();
+    }
+
+    private async void StartQuick(object sender, RoutedEventArgs e)
+    {
         try
         {
+            var name = Studio.Create(QuickSession.Site, "", DisplayName.Text).Name;
             CloseStudio();
+            Cancel.Visibility = Visibility.Collapsed;
+            Quick.IsEnabled = Open.IsEnabled = false;
+            Status.Text = "Starting a temporary link… This can take a minute.";
+            var session = quick = new QuickSession();
+            session.Lost += () => Dispatcher.InvokeAsync(() => {
+                if (quick != session) return;
+                CloseStudio();
+                Setup.Visibility = Visibility.Visible;
+                Status.Text = "Temporary link closed. Try again or use your own website.";
+            });
+            var studio = await session.OpenAsync(name);
+            if (quick == session) await Connect(studio, true);
+        }
+        catch (Exception error)
+        {
+            EndQuick();
+            Status.Text = error is TimeoutException
+                ? "Cloudflare could not create a link. Check your internet connection or use your website."
+                : error.Message;
+        }
+        finally { Quick.IsEnabled = Open.IsEnabled = true; }
+    }
+
+    private async Task Connect(Studio studio, bool temporary = false)
+    {
+        Quick.IsEnabled = Open.IsEnabled = false;
+        try
+        {
+            if (!temporary) CloseStudio();
             Cancel.Visibility = Visibility.Collapsed;
             Status.Text = "Opening Camera Studio…";
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Folder, "WebView"));
+            if (temporary && quick == null) return;
             web = new WebView2();
             Browser.Content = web;
             await web.EnsureCoreWebView2Async(env);
             var core = web.CoreWebView2;
             core.ContainsFullScreenElementChanged += (_, _) => FullScreen(core.ContainsFullScreenElement);
-            receiver = new Receiver(core, studio, Configure, Live);
+            receiver = new Receiver(core, studio, Configure, Live, quick?.Key, EndQuick);
             await receiver.Open();
             current = studio;
             Browser.Visibility = Visibility.Visible;
@@ -138,13 +177,16 @@ public partial class MainWindow : Window
         }
         catch (WebView2RuntimeNotFoundException)
         {
+            CloseStudio();
             Status.Text = "Install Microsoft Edge WebView2 Evergreen Runtime, then reopen LensSync.";
         }
-        finally { Open.IsEnabled = true; }
+        catch { CloseStudio(); throw; }
+        finally { Quick.IsEnabled = Open.IsEnabled = true; }
     }
 
     private void CloseStudio()
     {
+        EndQuick();
         FullScreen(false);
         current = null;
         receiver?.Dispose();

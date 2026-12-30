@@ -146,3 +146,44 @@ test('no viable ICE path surfaces the TURN guidance and stops the camera', async
   await expect.poll(() => phone.evaluate(() => window.pc?.connectionState)).toBe('closed')
   await phone.close()
 })
+
+test('desktop quick pairing presents a readable HTTPS QR without the private host key', async ({
+  page,
+}) => {
+  const origin = 'https://purple-lens-studio-testing.trycloudflare.com'
+  await page.addInitScript((server) => {
+    window.lensSync = { server, name: 'Desktop', quickKey: 'B'.repeat(64) }
+    window.chrome ??= {}
+    window.chrome.webview = new EventTarget()
+    window.messages = []
+    window.chrome.webview.postMessage = ({ type }) => window.messages.push(type)
+  }, origin)
+  await page.route(origin + '/api/health', (route) => route.fulfill({ json: { status: 'ok' } }))
+  await page.routeWebSocket(origin.replace('https:', 'wss:') + '/ws', (socket) => {
+    socket.onMessage((message) => {
+      const data = JSON.parse(message)
+      if (data.type !== 'create') return
+      expect(data.key).toBe('B'.repeat(64))
+      socket.send(
+        JSON.stringify({
+          type: 'session',
+          ticket: 'S'.repeat(43),
+          code: '12345678',
+          ttl: 300000,
+          token: 'T'.repeat(43),
+        }),
+      )
+    })
+  })
+  await page.goto('/studio')
+  const link = origin + '/camera#' + 'S'.repeat(43)
+  await page.setViewportSize({ width: 925, height: 700 })
+  expect(await readQR(page)).toBe(link)
+  await page.getByTitle('Enlarge QR code').click()
+  const png = PNG.sync.read(await page.locator('.large-code').screenshot())
+  expect(jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data).toBe(link)
+  await page.keyboard.press('Escape')
+  await page.getByText('Close temporary link').click()
+  await expect(page.getByText('Back to setup')).toBeVisible()
+  expect(await page.evaluate(() => window.messages)).toContain('endQuick')
+})

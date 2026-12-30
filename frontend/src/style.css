@@ -439,18 +439,37 @@ main {
   margin-top: 8px;
   line-height: 1.5;
 }
-.qr {
+.pairing button.qr {
+  cursor: zoom-in;
+  width: fit-content;
+  height: auto;
+  max-width: 100%;
   position: relative;
   background: white;
   line-height: 0;
-  padding: 11px;
-  margin: 23px auto 10px;
+  padding: 4px;
+  margin: 16px auto 8px;
   border-radius: 15px;
   box-shadow: 0 0 0 1px var(--line);
 }
 .qr svg {
-  width: clamp(169px, 13.6vw, 190px);
+  width: min(240px, 65vw);
+  max-width: 100%;
   height: auto;
+}
+.large-code {
+  display: block;
+  width: min(100%, 62svh);
+  height: auto;
+  margin: 18px auto;
+  border-radius: 16px;
+}
+.temporary-address {
+  display: block;
+  margin: 6px auto 0;
+  max-width: 245px;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 .corners,
 .corners:before {
@@ -523,7 +542,7 @@ main {
   background: var(--line);
   height: 1px;
 }
-.pairing button:not(.icon),
+.pairing button:not(.icon, .qr),
 .pairing input {
   width: 100%;
 }
@@ -846,9 +865,7 @@ input[type='checkbox'] {
   .qr {
     margin-top: 18px;
   }
-  .qr svg {
-    width: 175px;
-  }
+
   .pairing .primary,
   .pairing .secondary {
     max-width: 340px;

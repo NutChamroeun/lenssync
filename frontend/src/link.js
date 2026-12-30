@@ -47,7 +47,7 @@ export class Link {
       socket.onopen = () => {
         if (this.token) this.send({ type: 'resume', token: this.token })
         else if (this.camera) this.send({ type: 'join', ticket: this.ticket })
-        else this.send({ type: 'create' })
+        else this.send({ type: 'create', key: window.lensSync?.quickKey || undefined })
       }
       socket.onmessage = (event) => {
         this.queue = this.queue

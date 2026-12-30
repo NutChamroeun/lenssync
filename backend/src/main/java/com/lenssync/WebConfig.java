@@ -2,6 +2,7 @@ package com.lenssync;
 
 import java.net.URI;
 import java.util.Map;
+import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,8 +25,11 @@ public class WebConfig implements WebSocketConfigurer, WebMvcConfigurer {
     private final Signaling signaling;
     private final String origin;
 
-    WebConfig(Signaling signaling, @Value("${lenssync.frontend-url}") String url) {
+    private final Optional<QuickPairing> quick;
+
+    WebConfig(Signaling signaling, Optional<QuickPairing> quick, @Value("${lenssync.frontend-url}") String url) {
         this.signaling = signaling;
+        this.quick = quick;
         origin = validateOrigin(url);
     }
 
@@ -48,14 +52,21 @@ public class WebConfig implements WebSocketConfigurer, WebMvcConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(signaling, "/ws").setAllowedOrigins(origin)
-                .addInterceptors(new HandshakeInterceptor() {
+        var socket = registry.addHandler(signaling, "/ws");
+        if (quick.isPresent()) {
+            // The interceptor below additionally pins the exact assigned hostname.
+            socket.setAllowedOriginPatterns(origin, "https://*.trycloudflare.com");
+        } else socket.setAllowedOrigins(origin);
+        socket.addInterceptors(new HandshakeInterceptor() {
                     @Override
                     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
                                                    WebSocketHandler handler, Map<String, Object> attributes) {
                         // Also reject a missing Origin and unexpected same-host requests.
-                        boolean allowed = List.of(origin).equals(request.getHeaders().get(HttpHeaders.ORIGIN))
-                                && request.getURI().getRawQuery() == null;
+                        List<String> values = request.getHeaders().get(HttpHeaders.ORIGIN);
+                        boolean allowed = values != null && values.size() == 1
+                                && request.getURI().getRawQuery() == null
+                                && (origin.equals(values.getFirst()) ||
+                                    quick.filter(q -> q.isPhone(values.getFirst())).isPresent());
                         if (!allowed) response.setStatusCode(HttpStatus.FORBIDDEN);
                         return allowed;
                     }

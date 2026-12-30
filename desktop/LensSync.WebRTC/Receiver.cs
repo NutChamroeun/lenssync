@@ -7,7 +7,8 @@ namespace LensSync.WebRTC;
 
 // All receiver code is bundled under Program Files. Only health and WebSocket
 // traffic go to the user's server. Never grant the host bridge to a remote page.
-public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure, Action<bool> live) : IDisposable
+public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure, Action<bool> live,
+                             string? quickKey, Action stopQuick) : IDisposable
 {
     private Camera? camera;
     private Cable? mic;
@@ -38,9 +39,9 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure,
         view.NavigationStarting += (_, e) => { e.Cancel = !studio.IsPage(e.Uri); if (!e.Cancel) Stop(); };
         view.NewWindowRequested += (_, e) => e.Handled = true;
         view.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-        view.ProcessFailed += (_, _) => { live(false); Stop(); };
+        view.ProcessFailed += (_, _) => { live(false); Stop(); stopQuick(); };
         view.WebMessageReceived += Message;
-        string config = JsonSerializer.Serialize(new { name = studio.Name, server = studio.Server });
+        string config = JsonSerializer.Serialize(new { name = studio.Name, server = studio.Server, quickKey });
         await view.AddScriptToExecuteOnDocumentCreatedAsync("window.lensSync=Object.freeze(" + config + ");");
         view.Navigate(studio.Site + "/studio");
     }
@@ -73,6 +74,7 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure,
             switch (root.GetProperty("type").GetString())
             {
                 case "live": live(root.GetProperty("data").GetBoolean()); break;
+                case "endQuick": stopQuick(); break;
                 case "configure": configure(); break;
                 case "devices": Send(new { type = "devices", devices = Cable.Devices() }); break;
                 case "cameraOn": camera ??= new Camera(view); break;

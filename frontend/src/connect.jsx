@@ -108,6 +108,7 @@ function Manual({ mode, accept, cancel }) {
 
 export default function Connect({ initial, ...props }) {
   const [ticket, setTicket] = useState(initial)
+  const [scanned, setScanned] = useState(false)
   const [mode, setMode] = useState('home')
   const [install, setInstall] = useState(null)
   const [offline, setOffline] = useState(!navigator.onLine)
@@ -127,6 +128,7 @@ export default function Connect({ initial, ...props }) {
     }
   }, [])
   function cancel() {
+    setScanned(false)
     setTicket(null)
     setMode('home')
   }
@@ -135,10 +137,20 @@ export default function Connect({ initial, ...props }) {
     setMode('home')
   }
   function scan() {
+    setScanned(true)
     setMode('scan')
   }
-  if (ticket) return <CameraPage {...props} ticket={ticket} cancel={cancel} />
-  if (mode === 'scan') return <Scanner {...{ accept, cancel }} />
+  if (ticket) return <CameraPage {...props} ticket={ticket} scanned={scanned} cancel={cancel} />
+  if (mode === 'scan')
+    return (
+      <Scanner
+        {...{ accept, cancel }}
+        manual={() => {
+          setScanned(false)
+          setMode('code')
+        }}
+      />
+    )
   if (mode !== 'home') return <Manual {...{ mode, accept, cancel }} />
   return (
     <>
@@ -152,7 +164,7 @@ export default function Connect({ initial, ...props }) {
           </h1>
         </section>
         {offline && <p role="alert">You’re offline. Reconnect to pair with a computer.</p>}
-        <button className="primary scan-action" onClick={scan}>
+        <button className="primary scan-action" onClick={scan} disabled={offline}>
           <ScanQrCode />
           Scan QR Code
         </button>
@@ -200,14 +212,16 @@ export default function Connect({ initial, ...props }) {
           <House />
           Connect
         </button>
-        <button onClick={scan}>
+        <button onClick={scan} disabled={offline}>
           <ScanQrCode />
           Scan QR Code
         </button>
-        <button onClick={() => location.assign('/studio')}>
-          <Monitor />
-          Studio mode
-        </button>
+        {!document.querySelector('meta[name="lenssync-quick"]') && (
+          <button onClick={() => location.assign('/studio')}>
+            <Monitor />
+            Studio mode
+          </button>
+        )}
       </nav>
     </>
   )

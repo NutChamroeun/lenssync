@@ -60,7 +60,8 @@ if (phone) {
   if (location.hash || location.search) history.replaceState(null, '', '/camera')
   document.title = 'Phone camera — LensSync'
 }
-if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.chrome?.webview) {
+const temporary = document.querySelector('meta[name="lenssync-quick"]')
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.chrome?.webview && !temporary) {
   navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
 }
 
@@ -157,14 +158,14 @@ function Help() {
     <div className="stack help">
       <b>1. Open the studio on your computer</b>
       <p>
-        Use the deployed HTTPS site or a Quick Tunnel. A localhost link only works on the device that
-        opened it.
+        In LensSync Desktop choose Show phone QR code. You can also use your hosted LensSync site. A
+        localhost link only works on the device that opened it.
       </p>
       <b>2. Scan with your phone</b>
       <p>
-        Open the same site on your phone and tap Scan QR Code. You can also enter the temporary code and
-        approve matching digits on the computer. Only open links from your own studio. Choose your
-        camera, then tap Start camera and allow access.
+        Scan with the built-in Camera app, or open the same site and tap Scan QR Code. You can also enter
+        the temporary code and approve matching digits on the computer. Only open links from your own
+        studio. Choose your camera, then tap Start camera and allow access.
       </p>
       <b>3. Keep the phone page open</b>
       <p>
@@ -192,11 +193,14 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
   const { phase, ticket, until, error, attempt } = state
-  const link = ticket && location.origin + '/camera#' + ticket
+  const [large, setLarge] = useState(false)
+  const origin = desktop?.quickKey ? desktop.server : location.origin
+  const link = ticket && origin + '/camera#' + ticket
   const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   useEffect(() => {
     setCopied(false)
     setManual(false)
+    setLarge(false)
     setNow(Date.now())
     if (!link) return
     const interval = setInterval(() => setNow(Date.now()), 500)
@@ -308,17 +312,23 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
           {error ||
             (busy
               ? attempt
-                ? 'Waking the free server. This may take a minute. Retry ' + attempt + ' of 7.'
+                ? (desktop?.quickKey ? 'Opening the temporary link. ' : 'Waking the free server. ') +
+                  'This may take a minute. Retry ' +
+                  attempt +
+                  ' of 7.'
                 : 'Setting up a secure connection…'
               : 'Create a new code to connect a phone.')}
         </p>
-        <button className={busy ? 'secondary' : 'primary'} onClick={busy ? disconnect : reset}>
+        <button
+          className={busy ? 'secondary' : 'primary'}
+          onClick={busy ? disconnect : desktop?.quickKey ? () => post('configure') : reset}
+        >
           {busy ? (
             'Cancel'
           ) : (
             <>
               <RefreshCw />
-              New pairing code
+              {desktop?.quickKey ? 'Back to setup' : 'New pairing code'}
             </>
           )}
         </button>
@@ -328,19 +338,32 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
   return (
     <aside className="card pairing">
       <h2>Connect your phone</h2>
-      <p>Open this site on your phone and tap Scan QR Code.</p>
-      <div className="qr">
-        <div className="corners" />
+      <p>
+        Scan with your phone’s Camera app
+        {desktop?.quickKey ? ' and open the temporary link.' : ' or tap Scan QR Code in LensSync.'}
+      </p>
+      <button
+        className="qr"
+        title="Enlarge QR code"
+        aria-label="Enlarge QR code"
+        onClick={() => setLarge(true)}
+      >
+        <span className="corners" />
         <QRCodeSVG
           title="Single-use pairing QR code"
           value={link}
-          size={184}
-          level="H"
-          marginSize={2}
+          size={240}
+          level="M"
+          marginSize={4}
           fgColor="#101728"
-          imageSettings={{ src: '/icons/lenssync.svg', width: 32, height: 32, excavate: true }}
         />
-      </div>
+      </button>
+      {large && (
+        <Modal title="Scan with your phone" close={() => setLarge(false)}>
+          <QRCodeSVG className="large-code" value={link} size={460} level="M" marginSize={4} />
+          <p>Open the link, then tap Start camera. Only share this code with your own phone.</p>
+        </Modal>
+      )}
       <div className="expires">
         <Clock3 size={15} />
         Expires in <b>{clock(seconds)}</b>
@@ -349,6 +372,7 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
       {state.code && (
         <div className="manual-code">
           Pairing code <b className="digits">{state.code}</b>
+          {desktop?.quickKey && <small className="temporary-address">{origin}/camera</small>}
         </div>
       )}
       <button className="primary" onClick={copy}>
@@ -419,6 +443,12 @@ function Studio({
         <div className="row page-title">
           <h1>Camera studio</h1>
           <div className="group">
+            {desktop?.quickKey && !['error', 'expired', 'ended'].includes(state.phase) && (
+              <button className="text-button danger" onClick={disconnect}>
+                <Unplug />
+                Close temporary link
+              </button>
+            )}
             {!desktop && (
               <button className="text-button" onClick={() => location.assign('/camera')}>
                 <Smartphone />
@@ -577,6 +607,9 @@ function App() {
   function disconnect() {
     link.current?.finish('Create a fresh code to start again.', 'ended')
   }
+  useEffect(() => {
+    if (desktop?.quickKey && ['error', 'expired', 'ended'].includes(state.phase)) post('endQuick')
+  }, [state.phase])
   useEffect(() => {
     if (desktop) post('live', Boolean(stream))
   }, [stream])

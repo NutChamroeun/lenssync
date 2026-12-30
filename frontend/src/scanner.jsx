@@ -34,7 +34,7 @@ async function decoder() {
   }
 }
 
-export default function Scanner({ accept, cancel }) {
+export default function Scanner({ accept, cancel, manual }) {
   const video = useRef()
   const [side, setSide] = useState('environment')
   const [error, setError] = useState('')
@@ -158,9 +158,12 @@ export default function Scanner({ accept, cancel }) {
         )}
         <div className="group">
           {error ? (
-            <button className="primary" onClick={() => setRetry(retry + 1)}>
-              Retry
-            </button>
+            <>
+              <button onClick={manual}>Enter pairing code</button>
+              <button className="primary" onClick={() => setRetry(retry + 1)}>
+                Retry
+              </button>
+            </>
           ) : (
             <>
               {track?.getCapabilities?.().torch && (

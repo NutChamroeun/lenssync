@@ -14,7 +14,7 @@ import org.springframework.web.socket.WebSocketSession;
 
 class SignalingTest {
     final ObjectMapper json = new ObjectMapper();
-    final Signaling server = new Signaling(json, Duration.ofSeconds(1), "");
+    Signaling server = new Signaling(json, java.util.Optional.empty(), Duration.ofSeconds(1), "");
     class Device {
         final WebSocketSession ws = mock(WebSocketSession.class);
         final List<JsonNode> inbox = new ArrayList<>();
@@ -39,6 +39,33 @@ class SignalingTest {
             send("{\"type\":\"create\"}");
             return inbox.getFirst().get("ticket").asText();
         }
+    }
+
+    @Test void temporaryServerRequiresPrivateHostKeyAndOnlyOneRoom() throws Exception {
+        QuickPairing quick = new QuickPairing(null);
+        String key = "AB".repeat(32);
+        String phone = "https://my-site.trycloudflare.com";
+        assertThrows(IllegalArgumentException.class, () -> quick.configure(phone + ".example.com", key));
+        assertThrows(IllegalArgumentException.class, () -> quick.configure(phone, ""));
+        quick.configure(phone, key);
+        assertTrue(quick.isPhone(phone));
+        assertFalse(quick.isPhone("https://another.trycloudflare.com"));
+        server = new Signaling(json, java.util.Optional.of(quick), Duration.ofMinutes(5), "");
+        Device stranger = new Device("other");
+        stranger.send("{\"type\":\"create\"}");
+        assertEquals("error", stranger.type());
+        String create = json.writeValueAsString(java.util.Map.of("type", "create", "key", key));
+        Device host = new Device("private");
+        host.send(create);
+        assertEquals("session", host.type());
+        assertFalse(host.inbox.getFirst().toString().contains(key));
+        Device extra = new Device("extra");
+        extra.send(create);
+        assertEquals("busy", extra.inbox.getFirst().path("reason").asText());
+        Device camera = new Device("phone");
+        camera.join(host.inbox.getFirst().get("ticket").asText());
+        assertEquals("ready", camera.type());
+        assertEquals("ready", host.type());
     }
 
     @Test void ticketIsAtomicAndSeparateFromResume() throws Exception {

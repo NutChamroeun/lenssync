@@ -31,15 +31,22 @@
       <TextBlock Text="LensSync Desktop" FontSize="26" FontWeight="SemiBold" Margin="12,3,0,0"/>
      </StackPanel>
      <TextBlock Text="Your phone. Your webcam. Anywhere." Foreground="#92AEFF" FontSize="16" Margin="0,12,0,20"/>
-     <TextBlock Text="LensSync website on your phone (HTTPS)"/>
-     <TextBox x:Name="Site" AutomationProperties.Name="LensSync website"/>
-     <TextBlock Text="Render server (leave blank for a single service)"/>
-     <TextBox x:Name="Server" AutomationProperties.Name="Render server"/>
      <TextBlock Text="Computer name shown on the phone"/>
      <TextBox x:Name="DisplayName" Text="LensSync Desktop" MaxLength="48" AutomationProperties.Name="Computer name"/>
-     <CheckBox x:Name="AutoStart" Content="Launch at Windows sign-in" Foreground="White" Margin="0,4,0,12"/>
-     <TextBlock x:Name="Status" Foreground="#BCCBF4" TextWrapping="Wrap" Margin="0,2,0,16" Text="Use your own deployment. Only its signaling server receives pairing requests."/>
-     <Button x:Name="Open" Content="Open Camera Studio" Click="Save"/>
+     <Button x:Name="Quick" Content="Show phone QR code" Click="StartQuick" Margin="0,6,0,10"/>
+     <TextBlock TextWrapping="Wrap" Foreground="#BECBF0" LineHeight="21"
+       Text="Opens a temporary public link through Cloudflare so your phone can pair. Video goes directly to this PC when possible. No account needed."/>
+     <TextBlock x:Name="Status" Foreground="#B1C2FF" TextWrapping="Wrap" Margin="0,12,0,8" AutomationProperties.LiveSetting="Polite"/>
+     <Expander x:Name="Advanced" Foreground="White" Header="Use my own LensSync website" Margin="0,8,0,6">
+      <StackPanel Margin="0,16,0,0">
+       <TextBlock Text="Website on your phone (HTTPS)"/>
+       <TextBox x:Name="Site" AutomationProperties.Name="LensSync website"/>
+       <TextBlock Text="Render server (leave blank for a single service)"/>
+       <TextBox x:Name="Server" AutomationProperties.Name="Render server"/>
+       <CheckBox x:Name="AutoStart" Content="Launch at Windows sign-in" Foreground="White" Margin="0,4,0,12"/>
+       <Button x:Name="Open" Content="Open Camera Studio" Click="Save" Background="#354571"/>
+      </StackPanel>
+     </Expander>
      <Button x:Name="Cancel" Content="Cancel" Margin="0,8,0,0" Background="#283551" Click="Return" Visibility="Collapsed"/>
     </StackPanel>
    </Border>
