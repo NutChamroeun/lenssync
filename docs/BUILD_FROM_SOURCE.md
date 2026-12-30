@@ -8,14 +8,16 @@ Run `mvn -f backend/pom.xml clean verify`. Inside `frontend`, run `npm test`, `n
 
 ## Windows development
 
-Install current Visual Studio with the C++ desktop workload, MSVC x64, Windows 11 SDK (26100 or newer with C++/WinRT), CMake 3.24+, .NET 10 SDK, PowerShell 7, Node 24, WebView2 Evergreen and Inno Setup 6. Use a Developer PowerShell prompt in the root.
+Install current Visual Studio with the C++ desktop workload, MSVC x64, Windows 11 SDK (26100 or newer with C++/WinRT), CMake 3.24+, .NET 10 SDK, PowerShell 7, Node 24, Maven 3.9, a redistributable x64 JDK 21 such as Eclipse Temurin, WebView2 Evergreen and Inno Setup 6. Set `JAVA_HOME` to the JDK root and put `mvn.cmd` on PATH. The script prefers `JAVA_HOME_21_X64` when available. Use a Developer PowerShell prompt in the root.
 
 ```powershell
 ./scripts/build-windows.ps1 -Configuration Debug -NoInstaller
 ./artifacts/app/LensSync.Desktop.exe
 ```
 
-The script builds the React production bundle for the WebView, restores the .NET projects, runs unit tests, verifies the pinned Windows Implementation Library archive, configures native CMake and runs conversion tests. Open `LensSync.sln` for managed debugging. The native project is in `native/virtual-camera`. Use the installer for the protected COM registration and test with the matching installed DLL. An unpacked debug build alone does not register devices.
+The script builds the React production bundle for the WebView, restores the .NET projects, runs unit tests, verifies the pinned Windows Implementation Library archive, configures native CMake and runs conversion tests. It also verifies the Spring project, creates a Java runtime with jlink and checks the pinned cloudflared executable against its release digest. The output directory includes the runtime’s legal files and cloudflared license. Review redistribution terms for your chosen JDK and third-party packages before distributing a build.
+
+Run `node scripts/test-quick.mjs artifacts/app` to repeat the loopback checks. This verifies the packaged runtime, web assets, desktop CORS, tunnel origin pinning, rejected routes and server shutdown without publishing anything. Quick mode requires the full packaged directory. Open `LensSync.sln` for managed debugging. The native project is in `native/virtual-camera`. Use the installer for the protected COM registration and test with the matching installed DLL. An unpacked debug build alone does not register devices.
 
 ## Windows release build
 

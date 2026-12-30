@@ -4,7 +4,9 @@
 
 ![LensSync visual identity](branding/preview.png)
 
-Open LensSync on your computer. On your phone open the same HTTPS site, tap **Scan QR Code**, frame your computer’s code and tap **Start camera**. Use the browser studio for a live preview, snapshots, local recordings and downloads. For Windows meeting apps, use **LensSync Desktop**.
+**Windows 11 x64** — Download the unsigned preview from a [successful Windows build](https://github.com/NutChamroeun/lenssync/actions/workflows/windows.yml). Extract the artifact, follow [Windows installation](docs/WINDOWS_INSTALLATION.md), then choose **Show phone QR code** in LensSync Desktop. Scan with your phone’s built-in Camera app, open the link and tap **Start camera**. This temporary mode needs internet but no hosting account.
+
+**Hosted website** — Open the same HTTPS site on both devices. On your phone tap **Scan QR Code**, frame your computer’s code and tap **Start camera**. Take snapshots, record clips and download them locally. For a system camera in meeting apps, use LensSync Desktop.
 
 ## Desktop and mobile
 

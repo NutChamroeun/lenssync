@@ -2,6 +2,12 @@
 
 A phone's `localhost` points at the phone. To test a development build across two devices, run a local service and give it a temporary HTTPS address. Cloudflare handles TLS and forwards the static app, health request and WebSocket signaling to localhost. The tunnel is not a TURN relay. Media still uses WebRTC.
 
+## Windows Desktop shortcut
+
+After [installing LensSync Desktop](docs/WINDOWS_INSTALLATION.md), click **Show phone QR code**. No separate Java or cloudflared installation is needed. This opt-in option binds Spring to a random loopback port, starts a Quick Tunnel and allows only the bundled studio to create a room. The per-launch key travels to the local server over standard input and is used in the studio’s encrypted signaling handshake. The phone receives a separate single-use ticket. The phone server exposes only the pairing page, its static assets, health and signaling. It denies service worker registration and administrative routes.
+
+Scan with the phone's built-in Camera app and tap **Start camera**. Select **Close temporary link** when finished. Quitting the desktop app also closes both helpers. This temporary link needs internet even on the same Wi-Fi. Use the instructions below if you are developing the browser app and need a full studio on a temporary origin.
+
 ## Start from the repository root
 
 Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), Bash, Node.js 22.12+ or 24, npm, a Java 21 JDK and Maven 3.9. On Windows use WSL or run the manual commands in separate terminals. Use a trusted computer, a trusted network and an unused port.

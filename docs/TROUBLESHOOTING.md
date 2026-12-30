@@ -2,6 +2,8 @@
 
 | Symptom | Checks |
 | --- | --- |
+| Temporary link fails | Check internet access and allow time for DNS. Cloudflare Quick Tunnels may fail if a cloudflared config file already exists or your network blocks the service. Use a hosted endpoint if that persists. |
+| Temporary link rejected by the installed PWA | Open the PC QR with the phone’s built-in Camera app. The installed site will only accept pairing links from its own origin. |
 | Phone opens a receiver | Choose **Phone mode** or open `/camera`. Use `/studio` to force the receiver. |
 | Scanner blocked | Confirm HTTPS, browser site permissions and OS camera access. Close other camera apps. Tap **Retry** or use the temporary code. On iPhone try Safari directly instead of an in-app browser. |
 | QR rejected | Compare origins including port and hostname. Avoid preview aliases. Use a fresh QR and fit the entire symbol in the frame. |

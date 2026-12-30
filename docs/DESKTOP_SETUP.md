@@ -1,10 +1,21 @@
 # LensSync Desktop
 
-1. [Install on Windows 11 x64](WINDOWS_INSTALLATION.md). Use a trusted deployment of this revision for the phone and signaling. See the [free hosting guide](../FREE_HOSTING_GUIDE.md) or [temporary tunnel](../CLOUDFLARE_TUNNEL_GUIDE.md).
-2. On first launch enter the HTTPS website origin used by the phone. For split hosting enter the Render HTTPS origin in the second field. For one service, leave that field blank. Do not include paths, fragments or credentials. Spring must allow that exact website via `LENSSYNC_FRONTEND_URL`. Desktop uses the server's `/api/health` and `/ws`.
-3. Choose a non-sensitive display name. It travels to the paired phone over WebRTC. Choose whether to start at Windows sign-in. Select **Open Camera Studio**. These preferences are saved locally. Subsequent launches request a QR automatically.
-4. Follow [mobile setup](MOBILE_SETUP.md). Check the picture and audio meter. Select **Start virtual camera**. To send sound, follow [microphone setup](VIRTUAL_MICROPHONE_GUIDE.md). Choose the resulting devices inside the meeting app.
-5. Stop an individual output with its button. **Disconnect** stops the whole session. Minimizing hides the window in the notification area. Double-click the tray icon to restore it. Use **Disconnect and quit** to exit. Closing the main window quits too.
+Start with the [Windows 11 x64 installation guide](WINDOWS_INSTALLATION.md). Keep the pairing code and link private. Use a computer name you are comfortable sharing with the paired phone.
+
+## Pair without setting up a server
+
+1. Select **Show phone QR code**. This starts a local server and opens a temporary public HTTPS address through Cloudflare. The first connection can take a minute.
+2. Open the phone’s built-in Camera app. Scan the screen and tap the link to open it in Safari or Chrome. Click the QR on the PC to enlarge it. If you cannot scan it, type the temporary address below the eight digits into your phone browser. Tap **Enter pairing code** and [confirm the matching digits](QR_SCANNER_GUIDE.md).
+3. Choose the camera and optional microphone. Tap **Start camera** and grant permission. Check the live preview. For a meeting, click **Start virtual camera** and select **LensSync Virtual Camera** in [Meet](GOOGLE_MEET_SETUP.md) or [Zoom](ZOOM_SETUP.md). [Microphone output](VIRTUAL_MICROPHONE_GUIDE.md) requires a separate signed virtual audio cable.
+4. Use **Close temporary link**, **Disconnect** or **Stop camera** to end the session. The desktop closes its helpers when the session ends or the unused invitation expires. Choose **Back to setup** to generate another temporary address. Minimizing to the tray keeps the current session running.
+
+Cloudflare handles the phone page, TLS and WebSocket signaling, including pairing data and connection metadata. Treat the random address as public. Direct WebRTC sends encrypted media between your devices. An explicitly configured TURN server may relay media. This is a [personal testing option](../CLOUDFLARE_TUNNEL_GUIDE.md) with no uptime guarantee. The temporary origin changes and is unsuitable for installing a PWA. The desktop keeps recordings under a stable local WebView2 origin.
+
+## Use an existing LensSync website
+
+1. Expand **Use my own LensSync website**. Enter the exact HTTPS frontend origin. For split hosting enter the Render HTTPS origin in the second field. Leave it blank for one service. Omit paths, query strings, credentials and fragments. The Spring configuration must allow that site via `LENSSYNC_FRONTEND_URL`. See [free hosting](../FREE_HOSTING_GUIDE.md).
+2. Choose whether to start at Windows sign-in. Click **Open Camera Studio**. Desktop saves these settings locally. Subsequent launches return to the saved website setup. A temporary link never opens automatically. To switch modes, choose **Settings → Server and startup settings**.
+3. Open the same site on the phone and use **Scan QR Code**, or use your phone’s built-in camera. Follow [mobile setup](MOBILE_SETUP.md). Double-click the tray icon to restore a minimized studio. Use **Disconnect and quit** to exit.
 
 ## Studio controls
 

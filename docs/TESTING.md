@@ -13,6 +13,12 @@ Use the commands in [Build from source](BUILD_FROM_SOURCE.md). Results describe 
 | Windows audio | Run `./scripts/test-audio.ps1 -RequireCable` on the target PC to check the presence of both Windows Plug and Play endpoints. CI checks for them without requiring the optional driver. This does not test WASAPI capture or playback. |
 | Hosting | Render and Vercel schema validation plus live local HTTP, CORS, WSS-origin policy over local WebSocket, SPA routes and manifest checks. A live provider deployment was not performed. |
 
+## Windows preview 1.5
+
+[Windows runner results](https://github.com/NutChamroeun/lenssync/actions/runs/52677571063) include 13 .NET tests, native pixel conversion, six Java tests, two packaged-server checks, WPF and WebView2 startup, RGB32 and NV12 sample delivery, and install and uninstall checks. Windows Server denied virtual camera startup with `0x80070005` and no supported cable was installed.
+
+Eleven production browser tests passed using simulated inputs. A separate local TLS test emulated the Cloudflare endpoint and desktop WebView2 origin. A simulated phone joined over WSS, delivered WebRTC video and stopped. This checks the local HTTPS and WebSocket behavior. A public Quick Tunnel and physical devices still require testing.
+
 ## Example measurement
 
 In one run of `tests/production.spec.js` on a Linux cloud computer with the production bundle, the median delay was **54 ms**, p95 **78 ms**, maximum **107 ms**. A second 90-frame run while a separate browser exercised layouts on the same machine measured **127 ms median, 196 ms p95 and 217 ms maximum**. A third run measured **91 ms median, 174 ms p95 and 246 ms maximum**. A further run after the studio navigation fix measured **83 ms median, 128 ms p95 and 182 ms maximum**. Two runs exceeded 150 ms at p95. A canvas stamped 24 low-order milliseconds of the system clock into 640 × 360 frames at a requested 30 FPS. A receiving browser used requestVideoFrameCallback and decoded the timestamp. The test discarded 10 warm-up frames and measured 90. Both contexts shared a clock, and signaling used local Spring with STUN disabled. This measures synthetic frame creation to browser presentation callback on one machine. It excludes sensor capture, Wi-Fi, the Windows virtual outputs and meeting software. The physical LAN target below 150 ms remains unverified.
