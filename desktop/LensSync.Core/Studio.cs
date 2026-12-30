@@ -43,12 +43,14 @@ public sealed class LatestFrame
         }
     }
 
-    public void CopyTo(Span<byte> output, long now)
+    public bool CopyTo(Span<byte> output, long now)
     {
         lock (gate)
         {
-            if (timestamp is long at && now - at is >= 0 and <= 500) rgba.CopyTo(output);
+            bool fresh = timestamp is long at && now - at is >= 0 and <= 500;
+            if (fresh) rgba.CopyTo(output);
             else output.Clear();
+            return fresh;
         }
     }
 }

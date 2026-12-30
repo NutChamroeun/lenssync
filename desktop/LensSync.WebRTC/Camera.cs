@@ -1,8 +1,4 @@
-using System.IO;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using LensSync.Core;
 using Microsoft.Web.WebView2.Core;
 
@@ -15,33 +11,22 @@ internal sealed class Camera : IDisposable
     [DllImport("LensSync.Camera.dll", ExactSpelling = true)]
     private static extern int StopCamera();
 
-    private readonly LatestFrame latest = new();
+    private readonly CameraFeed feed;
     private readonly byte[] input = new byte[LatestFrame.Bytes];
-    private readonly CancellationTokenSource shutdown = new();
-    private readonly NamedPipeServerStream pipe;
     private readonly CoreWebView2SharedBuffer buffer;
-    private bool active;
+    private bool foundationStarted;
 
-    public Camera(CoreWebView2 view)
+    public Camera(CoreWebView2 view, bool meet)
     {
-        var acl = new PipeSecurity();
-        acl.SetAccessRuleProtection(true, false);
-        acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
-            PipeAccessRights.FullControl, AccessControlType.Deny));
-        foreach (var role in new[] { WellKnownSidType.LocalServiceSid, WellKnownSidType.LocalSystemSid })
-            acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(role, null),
-                PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        acl.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User!,
-            PipeAccessRights.FullControl, AccessControlType.Allow));
-
-        pipe = NamedPipeServerStreamAcl.Create("LensSync.Camera.v1", PipeDirection.InOut, 1,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 128, 65536, acl);
+        feed = new CameraFeed(meet);
         try
         {
             buffer = view.Environment.CreateSharedBuffer(LatestFrame.Bytes);
-            _ = Serve(shutdown.Token);
-            Marshal.ThrowExceptionForHR(StartCamera());
-            active = true;
+            if (!meet)
+            {
+                Marshal.ThrowExceptionForHR(StartCamera());
+                foundationStarted = true;
+            }
             view.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadWrite, "{}");
         }
         catch
@@ -51,43 +36,18 @@ internal sealed class Camera : IDisposable
         }
     }
 
-    public void Publish()
+    public bool Publish()
     {
         Marshal.Copy(buffer.Buffer, input, 0, input.Length);
-        latest.Publish(input, Environment.TickCount64);
-    }
-
-    private async Task Serve(CancellationToken cancel)
-    {
-        byte[] request = new byte[1], output = new byte[LatestFrame.Bytes];
-        while (!cancel.IsCancellationRequested)
-        {
-            try
-            {
-                await pipe.WaitForConnectionAsync(cancel).ConfigureAwait(false);
-                while (await pipe.ReadAsync(request, cancel).ConfigureAwait(false) == 1 && request[0] == 1)
-                {
-                    latest.CopyTo(output, Environment.TickCount64);
-                    await pipe.WriteAsync(output, cancel).ConfigureAwait(false);
-                }
-            }
-            catch (IOException) { /* Frame Server closed the source. */ }
-            catch (OperationCanceledException) { return; }
-            catch (ObjectDisposedException) { return; }
-            if (cancel.IsCancellationRequested) return;
-            try { pipe.Disconnect(); }
-            catch (IOException) { return; }
-            catch (InvalidOperationException) { return; }
-        }
+        feed.Publish(input);
+        return feed.IsBeingRead;
     }
 
     public void Dispose()
     {
-        shutdown.Cancel();
-        pipe.Dispose();
+        feed.Dispose();
         buffer?.Dispose();
-        shutdown.Dispose();
-        if (active) Marshal.ThrowExceptionForHR(StopCamera());
-        active = false;
+        if (foundationStarted) Marshal.ThrowExceptionForHR(StopCamera());
+        foundationStarted = false;
     }
 }

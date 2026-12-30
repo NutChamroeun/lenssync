@@ -2,7 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $root = "$env:ProgramFiles\LensSync"
 $key = 'HKLM:\SOFTWARE\Classes\CLSID\{761E0D51-B679-4563-85AD-A639C04C29D2}'
-if ((Test-Path $root) -or (Test-Path $key)) { throw 'Requires a clean Windows runner' }
+$meetKey = 'HKLM:\SOFTWARE\Classes\CLSID\{A3EC6127-92AD-4999-8666-912BD3E70010}'
+if ((Test-Path $root) -or (Test-Path $key) -or (Test-Path $meetKey)) { throw 'Requires a clean Windows runner' }
 function Invoke-Setup([string]$File) {
     $process = Start-Process -FilePath $File -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Unexpected installer exit $($process.ExitCode)" }
@@ -58,7 +59,20 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
         Write-Warning 'This runner has no machine-wide WebView2 runtime. Studio startup unverified.'
     }
 }
+$meetPath = (Get-Item "$meetKey\InprocServer32").GetValue('')
+if ($meetPath -ne "$root\LensSyncCamera.dll" -or !(Test-Path $meetPath)) { throw 'Wrong Meet camera COM path' }
+python -m pip install --only-binary=:all: imageio-ffmpeg==0.6.0
+if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+$env:LENSSYNC_TEST_FFMPEG = python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'
+if (!$env:LENSSYNC_TEST_FFMPEG -or !(Test-Path $env:LENSSYNC_TEST_FFMPEG)) { throw 'Missing FFmpeg' }
+try {
+    dotnet test "$PSScriptRoot\..\desktop\LensSync.Tests" -c Release --no-build --filter 'FullyQualifiedName~InstalledCameraTests' --logger 'console;verbosity=normal'
+    if ($LASTEXITCODE -ne 0) { throw 'Meet camera capture failed' }
+} finally {
+    Remove-Item Env:LENSSYNC_TEST_FFMPEG
+}
 & "$PSScriptRoot\test-audio.ps1"
 & "$PSScriptRoot\test-source.ps1"
 Invoke-Setup "$root\unins000.exe"
 if ((Test-Path $key) -or (Test-Path $path)) { throw 'Camera registration or binary remained after uninstall' }
+if ((Test-Path $meetKey) -or (Test-Path $meetPath)) { throw 'Meet camera remained after uninstall' }

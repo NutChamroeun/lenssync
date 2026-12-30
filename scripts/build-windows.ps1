@@ -30,6 +30,7 @@ if (Test-Path artifacts/app) {
 }
 Invoke-BuildStep dotnet @('publish','desktop/LensSync.Desktop','-c',$Configuration,'-r','win-x64','--self-contained','true','-o','artifacts/app','-p:DebugType=None')
 Copy-Item "artifacts/native/$Configuration/LensSync.Camera.dll" artifacts/app/
+Copy-Item "artifacts/native/directshow/$Configuration/LensSyncCamera.dll" artifacts/
 # Temporary phone links must not install a PWA or retain the ephemeral origin.
 $index = 'artifacts/app/ui/index.html'
 (Get-Content -Raw $index).Replace('<head>', '<head><meta name="lenssync-quick" content="true">') | Set-Content $index -Encoding utf8

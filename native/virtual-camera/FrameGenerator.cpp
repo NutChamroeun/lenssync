@@ -2,49 +2,11 @@
 #include "FrameGenerator.h"
 #include "Convert.h"
 
-bool FrameGenerator::Transfer(bool read, BYTE* buffer, DWORD remaining) {
-    const auto deadline = GetTickCount64() + 100;
-    while (remaining) {
-        OVERLAPPED op{};
-        op.hEvent = event.get();
-        DWORD count = 0;
-        BOOL ok = read ? ReadFile(pipe.get(), buffer, remaining, &count, &op)
-                       : WriteFile(pipe.get(), buffer, remaining, &count, &op);
-        if (!ok) {
-            if (GetLastError() != ERROR_IO_PENDING) return false;
-            const auto now = GetTickCount64();
-            if (now >= deadline || !GetOverlappedResultEx(pipe.get(), &op, &count,
-                                                          DWORD(deadline - now), FALSE)) {
-                CancelIoEx(pipe.get(), &op);
-                GetOverlappedResult(pipe.get(), &op, &count, TRUE);
-                return false;
-            }
-        }
-        if (!count) return false;
-        buffer += count;
-        remaining -= count;
-    }
-    return true;
-}
-
-bool FrameGenerator::ReadFrame() {
-    if (!event) return false;
-    if (!pipe) {
-        // A local server must never be able to impersonate the Frame Server.
-        pipe.reset(CreateFileW(LR"(\\.\pipe\LensSync.Camera.v1)", FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE,
-            0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT |
-            SECURITY_ANONYMOUS, nullptr));
-    }
-    BYTE request = 1;
-    return pipe && Transfer(false, &request, 1) && Transfer(true, pixels.data(), DWORD(pixels.size()));
-}
-
 HRESULT FrameGenerator::Fill(IMFSample* sample, REFGUID format) {
     auto now = MFGetSystemTime();
     if (now < next && next - now <= 333333) Sleep(DWORD((next - now) / 10000));
     next = MFGetSystemTime() + 333333;
-    if (!ReadFrame()) {
-        pipe.reset();
+    if (!reader.ReadFrame(LR"(\\.\pipe\LensSync.Camera.v1)", pixels.data(), DWORD(pixels.size()))) {
         SecureZeroMemory(pixels.data(), pixels.size());
     }
     wil::com_ptr_nothrow<IMFMediaBuffer> buffer;

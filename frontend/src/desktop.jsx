@@ -106,7 +106,12 @@ export async function pumpFrames(track, buffer, transform, ready, signal) {
     const { done, value: frame } = await reader.read()
     if (done) return
     try {
-      if (signal.aborted || !ready.current || frame.timestamp - previous < 31000) continue
+      if (
+        signal.aborted ||
+        !ready.current ||
+        (frame.timestamp >= previous && frame.timestamp - previous < 31000)
+      )
+        continue
       previous = frame.timestamp
       const { rotation, mirror } = transform.current
       const turn = rotation % 180 !== 0
@@ -135,6 +140,9 @@ export function Outputs({ stream, mirror, rotation, notify }) {
   const [devices, setDevices] = useState([])
   const [selected, select] = useState('')
   const [camera, setCamera] = useState(null)
+  const [mode, setMode] = useState('meet')
+  const [status, setStatus] = useState('')
+  const lastFrame = useRef(0)
   const [mic, setMic] = useState(false)
   const audio = useRef()
   const ready = useRef(true)
@@ -147,6 +155,8 @@ export function Outputs({ stream, mirror, rotation, notify }) {
           setDevices(data.devices)
           break
         case 'ack':
+          lastFrame.current = performance.now()
+          setStatus(data.reading ? 'reading' : 'ready')
           ready.current = true
           break
         case 'cameraOff':
@@ -165,6 +175,8 @@ export function Outputs({ stream, mirror, rotation, notify }) {
     function shared(event) {
       const buffer = event.getBuffer()
       ready.current = true
+      lastFrame.current = performance.now()
+      setStatus('starting')
       setCamera(buffer)
     }
     host.addEventListener('message', receive)
@@ -180,6 +192,9 @@ export function Outputs({ stream, mirror, rotation, notify }) {
   }, [])
   useEffect(() => {
     if (!camera) return
+    const timer = setInterval(() => {
+      if (performance.now() - lastFrame.current > 1500) setStatus('stalled')
+    }, 500)
     const abort = new AbortController()
     pumpFrames(stream.getVideoTracks()[0], camera, transform, ready, abort.signal).catch(() => {
       if (!abort.signal.aborted) {
@@ -188,10 +203,13 @@ export function Outputs({ stream, mirror, rotation, notify }) {
       }
     })
     return () => {
+      clearInterval(timer)
       abort.abort()
-      host.releaseBuffer(camera)
     }
   }, [camera, stream])
+  useEffect(() => {
+    if (camera) return () => host.releaseBuffer(camera)
+  }, [camera])
   async function microphone() {
     if (audio.current) return post('micOff')
     const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' })
@@ -216,10 +234,31 @@ export function Outputs({ stream, mirror, rotation, notify }) {
     <div className="outputs card">
       <div className="stack">
         <b>LensSync Virtual Camera</b>
-        <small>Windows output · 720p at 30 FPS</small>
+        <select
+          aria-label="Virtual camera output"
+          value={mode}
+          disabled={!!camera}
+          onChange={(e) => setMode(e.target.value)}
+        >
+          <option value="meet">Google Meet / Zoom · DirectShow</option>
+          <option value="windows">Windows · Media Foundation</option>
+        </select>
+        <small role="status">
+          {!camera
+            ? 'Preview only. Start the camera to share this video with other apps.'
+            : status === 'stalled'
+              ? 'No new frames. Check that your phone is unlocked and streaming.'
+              : status === 'starting'
+                ? 'Waiting for phone video…'
+                : status === 'reading'
+                  ? 'An app is receiving video · 720p'
+                  : mode === 'meet'
+                    ? 'In Meet or Zoom, select LensSync Virtual Camera (Meet).'
+                    : 'In your video app, select LensSync Virtual Camera.'}
+        </small>
         <button
           className={camera ? 'secondary danger' : 'primary'}
-          onClick={() => post(camera ? 'cameraOff' : 'cameraOn')}
+          onClick={() => post(camera ? 'cameraOff' : 'cameraOn', mode)}
         >
           <Video />
           {camera ? 'Stop virtual camera' : 'Start virtual camera'}

@@ -77,9 +77,12 @@ public sealed class Receiver(CoreWebView2 view, Studio studio, Action configure,
                 case "endQuick": stopQuick(); break;
                 case "configure": configure(); break;
                 case "devices": Send(new { type = "devices", devices = Cable.Devices() }); break;
-                case "cameraOn": camera ??= new Camera(view); break;
+                case "cameraOn":
+                    var mode = root.GetProperty("data").GetString();
+                    if (mode is "meet" or "windows") camera ??= new Camera(view, mode == "meet");
+                    break;
                 case "cameraOff": StopCamera(); Send(new { type = "cameraOff" }); break;
-                case "frame" when camera != null: camera.Publish(); Send(new { type = "ack" }); break;
+                case "frame" when camera != null: Send(new { type = "ack", reading = camera.Publish() }); break;
                 case "micOn": mic ??= new Cable(root.GetProperty("data").GetString()!); break;
                 case "micOff": StopMic(); Send(new { type = "micOff" }); break;
                 case "pcm": mic?.Write(root.GetProperty("data").GetString()!); break;

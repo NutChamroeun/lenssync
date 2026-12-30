@@ -24,6 +24,8 @@ CloseApplications=yes
 RestartApplications=no
 
 [Files]
+Source: "..\artifacts\LensSyncCamera.dll"; DestDir: "{app}"; Flags: ignoreversion regserver 64bit restartreplace uninsrestartdelete
+Source: "..\native\virtual-camera\directshow\NOTICE.txt"; DestDir: "{app}\licenses"; DestName: "LICENSE-UnityCapture.txt"
 Source: "..\artifacts\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs restartreplace uninsrestartdelete
 Source: "..\native\virtual-camera\LICENSE-VCamSample.txt"; DestDir: "{app}\licenses"
 Source: "..\docs\*.md"; DestDir: "{app}\docs"; Flags: skipifsourcedoesntexist

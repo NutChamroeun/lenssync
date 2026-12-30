@@ -63,6 +63,7 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
     host.postMessage = ({ type, data }) => {
       if (!['/studio', '/library'].includes(location.pathname)) return
       if (type === 'cameraOn') {
+        window.outputMode = data
         const event = new Event('sharedbufferreceived')
         const pixels = (window.pixels = new Uint8Array(1280 * 720 * 4))
         event.getBuffer = () => pixels.buffer
@@ -72,7 +73,7 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
       if (type === 'pcm' && atob(data).length === 960 && /[^\x00]/.test(atob(data))) window.audioBlocks++
       if (type === 'frame') {
         if (window.pixels.some((v) => v > 180)) window.framesRead++
-        reply({ type: 'ack' })
+        reply({ type: 'ack', reading: window.captureOpen })
       }
       if (type === 'cameraOff' || type === 'micOff') reply({ type })
     }
@@ -144,10 +145,22 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
   await expect(page).toHaveURL(/\/studio$/)
   await page.getByText('Start virtual camera').click()
   await expect.poll(() => page.evaluate(() => window.framesRead)).toBeGreaterThan(2)
+  const output = page.getByLabel('Virtual camera output')
+  await expect(output).toBeDisabled()
+  expect(await page.evaluate(() => window.outputMode)).toBe('meet')
+  await expect(page.getByText(/select LensSync Virtual Camera \(Meet\)/)).toBeVisible()
+  await page.evaluate(() => (window.captureOpen = true))
+  await expect(page.getByText(/An app is receiving video/)).toBeVisible()
   await page.getByLabel('Virtual audio cable').selectOption('test')
   await page.getByText('Enable microphone').click()
   await expect.poll(() => page.evaluate(() => window.audioBlocks)).toBeGreaterThan(3)
   await page.getByText('Disable microphone').click()
+  await page.getByText('Stop virtual camera').click()
+  await expect(page.getByText(/Preview only/)).toBeVisible()
+  await output.selectOption('windows')
+  await page.getByText('Start virtual camera').click()
+  await expect(page.getByText(/An app is receiving video/)).toBeVisible()
+  expect(await page.evaluate(() => window.outputMode)).toBe('windows')
   await page.getByText('Stop virtual camera').click()
   await phone.getByText('Stop camera').click()
   await phone.close()

@@ -21,6 +21,7 @@ if(WIN32)
 endif()
 
 if(WIN32)
+  add_subdirectory(directshow)
   add_executable(SourceTest SourceTest.cpp)
   target_compile_definitions(SourceTest PRIVATE UNICODE _UNICODE NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
   target_include_directories(SourceTest PRIVATE "${WIL_INCLUDE}")
