@@ -106,6 +106,12 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(Site.Text))
+            {
+                Status.Text = "Enter a compatible HTTPS LensSync website, or select Show phone QR code above.";
+                Site.Focus();
+                return;
+            }
             var studio = Studio.Create(Site.Text, Server.Text, DisplayName.Text);
             Directory.CreateDirectory(Folder);
             File.WriteAllText(Config, JsonSerializer.Serialize(studio));

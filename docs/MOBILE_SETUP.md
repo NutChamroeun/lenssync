@@ -14,7 +14,7 @@
 
 ## While live
 
-Use the lens, microphone and pause buttons. Pausing video sends black frames and leaves audio alone. Mute audio separately. The sliders button opens resolution, FPS, rotation, low power and supported picture-in-picture or autofocus controls. Zoom and torch appear when the camera advertises them. Choose 720p at 30 FPS first. Higher settings up to 4K and 60 FPS are requests. The actual negotiated stream may be smaller or slower. Low power requests 480p at 15 FPS and caps the video bitrate at 600 kbps.
+Use the lens, microphone and pause buttons. Pausing video sends black frames and leaves audio alone. Mute audio separately. The sliders button opens resolution, FPS, rotation, low power and supported picture-in-picture or autofocus controls. Zoom and torch appear when the camera advertises them. Choose 720p at 60 FPS for smoother movement. Switch to 30 FPS if the stream stalls or the phone heats up. Higher settings up to 4K and 120 FPS are requests; Windows virtual camera output is capped at 60 FPS. The actual negotiated stream may be smaller or slower. Low power requests 480p at 15 FPS and caps the video bitrate at 600 kbps.
 
 Leave LensSync in the foreground with the phone unlocked. A wake lock is requested when supported. The OS can revoke it. Screen lock, calls, browser suspension or switching apps can pause or end video, including in standalone mode and picture-in-picture. Return to the page and check the preview before relying on it. Battery level is only shown when exposed by the browser.
 

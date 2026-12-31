@@ -1,3 +1,6 @@
+import { Adjustments, imageFilter } from './Adjustments.jsx'
+import Mixer from './Mixer.jsx'
+import Performance from './Performance.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QRCodeSVG } from 'qrcode.react'
@@ -247,6 +250,14 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
               {quality || 'WebRTC'} {rtt != null && ' · ' + rtt + ' ms RTT'}
             </b>
           </div>
+          {phone?.quality && (
+            <div>
+              Requested{' '}
+              <b>
+                {phone.quality}p · {phone.fps} FPS
+              </b>
+            </div>
+          )}
           {phone?.battery != null && (
             <div>
               Phone battery <b>{phone.battery}%</b>
@@ -393,6 +404,7 @@ function Pairing({ send, confirmCode, state, reset, disconnect, notify, stream }
 }
 
 function Studio({
+  turn,
   send,
   confirmCode,
   settings,
@@ -407,8 +419,11 @@ function Studio({
   disconnect,
   caps,
 }) {
+  const [values, change] = useState([100, 100, 100])
+  const filter = imageFilter(values)
   const [mirror, setMirror] = useState(false)
   const [muted, setMuted] = useState(true)
+  const [clean, setClean] = useState(false)
   const [wide, setWide] = useState(false)
   const [hidden, hide] = useState(false)
   const [angle, rotate] = useState(0)
@@ -419,6 +434,7 @@ function Studio({
   useEffect(() => {
     video.current.srcObject = stream
     if (!stream) {
+      setClean(false)
       hide(false)
       rotate(0)
       setMuted(true)
@@ -427,16 +443,97 @@ function Studio({
   }, [stream])
   useEffect(() => {
     function escape(e) {
-      if (e.key === 'Escape') setWide(false)
+      if (e.key === 'Escape') {
+        setWide(false)
+        setClean(false)
+      }
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [])
+  useEffect(() => {
+    const player = video.current
+    const resize = () => {
+      if (rotation % 180) {
+        const { clientWidth: w, clientHeight: h } = player.parentElement
+        Object.assign(player.style, {
+          width: h + 'px',
+          height: w + 'px',
+          left: (w - h) / 2 + 'px',
+          top: (h - w) / 2 + 'px',
+        })
+      } else Object.assign(player.style, { width: '', height: '', left: '', top: '' })
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(player.parentElement)
+    resize()
+    return () => observer.disconnect()
+  }, [rotation])
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen()
     else if (wide || !screen.current.requestFullscreen) setWide(!wide)
     else screen.current.requestFullscreen().catch(() => setWide(true))
   }
+  const extraControls = stream && (
+          <>
+            <div className="utilities">
+              {recording ? (
+                <button className="secondary" onClick={caps.pause}>
+                  {caps.paused ? 'Resume recording' : 'Pause recording'}
+                </button>
+              ) : (
+                <>
+                  {window.showSaveFilePicker && (
+                    <button
+                      className="secondary"
+                      disabled={!live}
+                      onClick={() => caps.record(stream, true)}
+                    >
+                      Record to disk
+                    </button>
+                  )}
+                  {!!stream.getAudioTracks().length && (
+                    <button
+                      className="secondary"
+                      disabled={!live}
+                      onClick={() => caps.record(stream, false, true)}
+                    >
+                      Record audio
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                className="secondary"
+                onClick={() => {
+                  hide(false)
+                  setClean(true)
+                }}
+                title="Press Escape or double-click to exit"
+              >
+                Clean output
+              </button>
+              {document.pictureInPictureEnabled && (
+                <button
+                  className="secondary"
+                  onClick={async () => {
+                    try {
+                      if (document.pictureInPictureElement) await document.exitPictureInPicture()
+                      else await video.current.requestPictureInPicture()
+                    } catch {
+                      notify('Picture-in-picture is unavailable.')
+                    }
+                  }}
+                >
+                  Picture in picture
+                </button>
+              )}
+              <small>Press Esc to exit clean output</small>
+            </div>
+            <Adjustments {...{ values, change }} expanded={!!desktop} />
+            <Performance stats={state.stats} />
+          </>
+  )
   return (
     <main>
       <div hidden={library}>
@@ -455,7 +552,7 @@ function Studio({
                 Phone mode
               </button>
             )}
-            {live && (
+            {live && !desktop && (
               <>
                 <Button
                   icon={RotateCw}
@@ -475,16 +572,20 @@ function Studio({
             </button>
           </div>
         </div>
-        <div className="workspace">
-          <section className={'card deck' + (wide ? ' wide' : '')} ref={screen}>
-            <div className="monitor">
+        <div className={'workspace' + (desktop && stream ? ' desktop-workspace' : '')}>
+          <div className="preview-column">
+          <section className={'card deck' + (clean ? ' wide clean' : wide ? ' wide' : '')} ref={screen}>
+            <div className="monitor" onDoubleClick={() => setClean(false)}>
               <video
                 autoPlay
                 muted={muted}
                 ref={video}
                 playsInline
                 hidden={!stream || hidden}
-                style={{ transform: (mirror ? 'scaleX(-1) ' : '') + 'rotate(' + rotation + 'deg)' }}
+                style={{
+                  filter,
+                  transform: (mirror ? 'scaleX(-1) ' : '') + 'rotate(' + rotation + 'deg)',
+                }}
               />
               {stream && hidden && <p>Preview hidden</p>}
               {!stream && (
@@ -500,6 +601,11 @@ function Studio({
               </span>
               <Button title="Full screen" icon={Fullscreen} onClick={fullscreen} />
             </div>
+            {desktop && stream && <div className="preview-tools">
+              <button className="secondary" onClick={() => setMirror(!mirror)} aria-pressed={mirror}><FlipHorizontal2 /> Mirror</button>
+              <button className="secondary" onClick={() => rotate((angle + 90) % 360)}><RotateCw /> Rotate</button>
+              <button className="secondary" onClick={() => hide(!hidden)}><Eye /> {hidden ? 'Show preview' : 'Hide preview'}</button>
+            </div>}
             <div className="controls">
               <div className="counter">
                 <i className={recording ? 'rec' : ''} />
@@ -510,7 +616,7 @@ function Studio({
                   icon={Camera}
                   title="Take snapshot"
                   disabled={!live}
-                  onClick={() => caps.snapshot(video.current, mirror, rotation)}
+                  onClick={() => caps.snapshot(video.current, mirror, rotation, filter)}
                 />
                 <button
                   title={recording ? 'Stop recording' : 'Start recording'}
@@ -537,9 +643,18 @@ function Studio({
               />
             </div>
           </section>
-          <Pairing {...{ send, confirmCode, state, reset, disconnect, notify, stream }} />
+          {desktop && extraControls}
+          </div>
+          {desktop && stream ? (
+            <aside className="desktop-panel" aria-label="Desktop control panel">
+              <div className="panel-label">Control panel</div>
+              <Outputs {...{ stream, mirror, rotation, filter, notify }} />
+              <Pairing {...{ send, confirmCode, state, reset, disconnect, notify, stream }} />
+            </aside>
+          ) : <Pairing {...{ send, confirmCode, state, reset, disconnect, notify, stream }} />}
         </div>
-        {desktop && stream && <Outputs {...{ stream, mirror, rotation, notify }} />}
+        {!desktop && extraControls}
+        {stream && !desktop?.quickKey && <Mixer {...{ turn, notify, Pairing, video, caps }} />}
         <div className="privacy">
           <ShieldCheck size={17} />
           Encrypted connection
@@ -558,6 +673,7 @@ function Studio({
         <Library
           items={library ? caps.items : caps.items.slice(0, 3)}
           remove={caps.remove}
+          rename={caps.rename}
           open={open}
         />
       </section>
@@ -699,6 +815,7 @@ function App() {
         <Connect initial={ticket} {...{ turn, notify }} />
       ) : (
         <Studio
+          turn={turn}
           send={(key, value) => link.current?.signal({ type: 'control', key, value })}
           confirmCode={(allow) => link.current?.send({ type: 'confirm', allow, match: state.match })}
           {...{

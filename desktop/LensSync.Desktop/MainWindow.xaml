@@ -14,9 +14,13 @@
    <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#335BF7"/>
    <Setter Property="Cursor" Value="Hand"/><Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="Button">
-     <Border CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
       <ContentPresenter HorizontalAlignment="Center"/>
      </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.85"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.45"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+     </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
    </Setter>
   </Style>
@@ -24,29 +28,37 @@
  <Grid>
   <ContentControl x:Name="Browser"/>
   <ScrollViewer x:Name="Setup" VerticalScrollBarVisibility="Auto">
-   <Border Width="470" VerticalAlignment="Center" Padding="32" Background="#141D30" CornerRadius="24" Margin="18">
+   <Border MaxWidth="640" VerticalAlignment="Center" Padding="32" Background="#141D30" CornerRadius="24" Margin="18">
     <StackPanel>
      <StackPanel Orientation="Horizontal">
       <Image Source="Logo.png" Width="44" Height="44"/>
       <TextBlock Text="LensSync Desktop" FontSize="26" FontWeight="SemiBold" Margin="12,3,0,0"/>
      </StackPanel>
-     <TextBlock Text="Your phone. Your webcam. Anywhere." Foreground="#92AEFF" FontSize="16" Margin="0,12,0,20"/>
-     <TextBlock Text="Computer name shown on the phone"/>
+     <TextBlock Text="Connect your phone to Camera Studio" Foreground="#92AEFF" FontSize="16" Margin="0,12,0,20"/>
+     <TextBlock Text="Computer name" FontWeight="SemiBold"/>
+     <TextBlock Text="This name appears on your phone during pairing." Foreground="#BECBF0" FontSize="12" Margin="0,4,0,0"/>
      <TextBox x:Name="DisplayName" Text="LensSync Desktop" MaxLength="48" AutomationProperties.Name="Computer name"/>
-     <Button x:Name="Quick" Content="Show phone QR code" Click="StartQuick" Margin="0,6,0,10"/>
-     <TextBlock TextWrapping="Wrap" Foreground="#BECBF0" LineHeight="21"
-       Text="Opens a temporary public link through Cloudflare so your phone can pair. Video goes directly to this PC when possible. No account needed."/>
-     <TextBlock x:Name="Status" Foreground="#B1C2FF" TextWrapping="Wrap" Margin="0,12,0,8" AutomationProperties.LiveSetting="Polite"/>
-     <Expander x:Name="Advanced" Foreground="White" Header="Use my own LensSync website" Margin="0,8,0,6">
+     <Border Background="#1C2942" Padding="18" CornerRadius="14" Margin="0,6,0,12">
+      <StackPanel>
+       <TextBlock Text="Quick pairing" FontSize="18" FontWeight="SemiBold"/>
+       <TextBlock TextWrapping="Wrap" Foreground="#BECBF0" Margin="0,7,0,12" LineHeight="20"
+        Text="No website or account required. Create a temporary HTTPS link, scan the QR code, then start your phone camera."/>
+       <Button x:Name="Quick" Content="Show phone QR code" Click="StartQuick"/>
+       <TextBlock Text="Windows virtual camera: 720p, up to 60 FPS" Foreground="#9CB9FF" FontSize="12" Margin="0,10,0,0"/>
+      </StackPanel>
+     </Border>
+     <Expander x:Name="Advanced" Foreground="White" Header="Advanced — connect to an existing LensSync server" Margin="0,8,0,6">
       <StackPanel Margin="0,16,0,0">
+       <TextBlock TextWrapping="Wrap" Foreground="#BECBF0" Margin="0,0,0,15" Text="Only use this option if you already host the compatible LensSync signaling backend. For normal use, choose Quick pairing above."/>
        <TextBlock Text="Website on your phone (HTTPS)"/>
        <TextBox x:Name="Site" AutomationProperties.Name="LensSync website"/>
-       <TextBlock Text="Render server (leave blank for a single service)"/>
+       <TextBlock Text="Signaling server (optional for a single service)"/>
        <TextBox x:Name="Server" AutomationProperties.Name="Render server"/>
        <CheckBox x:Name="AutoStart" Content="Launch at Windows sign-in" Foreground="White" Margin="0,4,0,12"/>
        <Button x:Name="Open" Content="Open Camera Studio" Click="Save" Background="#354571"/>
       </StackPanel>
      </Expander>
+     <TextBlock x:Name="Status" Foreground="#B1C2FF" TextWrapping="Wrap" Margin="0,12,0,8" AutomationProperties.LiveSetting="Polite"/>
      <Button x:Name="Cancel" Content="Cancel" Margin="0,8,0,0" Background="#283551" Click="Return" Visibility="Collapsed"/>
     </StackPanel>
    </Border>

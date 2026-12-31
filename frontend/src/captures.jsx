@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createStore, del, set, values } from 'idb-keyval'
-import { Camera, Download, Film, FolderOpen, Trash2 } from 'lucide-react'
+import { Camera, Download, Film, Pencil, FolderOpen, Trash2 } from 'lucide-react'
 
 const storage = createStore('lenssync-local', 'captures')
 const stamp = (n) => String(n).padStart(2, '0')
@@ -10,10 +10,10 @@ export function clock(seconds, hours = false) {
     .join(':')
 }
 
-function download({ blob, name }) {
+function download({ blob, name, label }) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = name
+  link.download = label || name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
@@ -22,6 +22,9 @@ export function useCaptures(notify) {
   const [items, setItems] = useState([])
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
+  const timer = useRef(),
+    pending = useRef(false)
+  const [paused, setPaused] = useState(false)
   const recorder = useRef(null)
   useEffect(() => {
     values(storage)
@@ -31,8 +34,10 @@ export function useCaptures(notify) {
   }, [])
   useEffect(() => {
     if (!recording) return
-    const start = Date.now()
-    const id = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 500)
+    const id = setInterval(() => {
+      const { elapsed, start } = timer.current
+      setSeconds(Math.floor((elapsed + (start == null ? 0 : performance.now() - start)) / 1000))
+    }, 250)
     const warn = (event) => {
       event.preventDefault()
       event.returnValue = ''
@@ -59,12 +64,13 @@ export function useCaptures(notify) {
     }
   }
 
-  function snapshot(video, mirror, rotation = 0) {
+  function snapshot(video, mirror, rotation = 0, filter = 'none') {
     if (!video?.videoWidth) return notify('Wait for the first camera frame.')
     const canvas = document.createElement('canvas')
     canvas.width = rotation % 180 ? video.videoHeight : video.videoWidth
     canvas.height = rotation % 180 ? video.videoWidth : video.videoHeight
     const ctx = canvas.getContext('2d')
+    if ('filter' in ctx) ctx.filter = filter
     if (mirror) ctx.setTransform(-1, 0, 0, 1, canvas.width, 0)
     ctx.translate(canvas.width / 2, canvas.height / 2)
     ctx.rotate((rotation * Math.PI) / 180)
@@ -73,34 +79,131 @@ export function useCaptures(notify) {
   }
 
   function stop() {
-    if (recorder.current?.state === 'recording') recorder.current.stop()
+    const writer = recorder.current
+    if (writer && writer.state !== 'inactive') writer.stop()
     recorder.current = null
     setRecording(false)
+    setPaused(false)
   }
 
-  function record(stream) {
-    if (recording) return stop()
+  function pause() {
+    const writer = recorder.current
+    if (writer?.state === 'recording') {
+      writer.pause()
+      timer.current.elapsed += performance.now() - timer.current.start
+      timer.current.start = null
+      setPaused(true)
+    } else if (writer?.state === 'paused') {
+      writer.resume()
+      timer.current.start = performance.now()
+      setPaused(false)
+    }
+  }
+
+  async function record(stream, disk = false, audioOnly = false) {
+    if (recorder.current) return stop()
     if (!window.MediaRecorder) return notify('Recording is unavailable in this browser.')
+    if (pending.current) return
+    pending.current = true
+    let sink
     try {
-      const mimeType = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((type) =>
-        MediaRecorder.isTypeSupported(type),
-      )
-      const writer = new MediaRecorder(stream, mimeType ? { mimeType } : {})
-      const chunks = []
-      writer.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data)
+      const types = audioOnly
+        ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+        : ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      const mimeType = types.find((type) => MediaRecorder.isTypeSupported(type))
+      if (!mimeType) return notify('No compatible recording format found.')
+      const input = audioOnly ? new MediaStream(stream.getAudioTracks()) : stream
+      const writer = new MediaRecorder(input, { mimeType })
+      if (disk) {
+        const ext = mimeType.includes('mp4') ? '.mp4' : '.webm'
+        const file = await window.showSaveFilePicker({
+          suggestedName: 'LensSync-' + Date.now() + ext,
+          types: [{ description: 'Video', accept: { [mimeType.split(';')[0]]: [ext] } }],
+        })
+        if (!stream.active || !stream.getVideoTracks().some((t) => t.readyState === 'live')) return
+        sink = await file.createWritable()
+        if (!stream.active) return await sink.abort()
       }
-      writer.onerror = () => notify('Recording interrupted. Check your device storage.')
-      writer.onstop = () => {
+      const chunks = []
+      let writes = Promise.resolve(),
+        failed = false,
+        bytes = 0,
+        backlog = 0
+      writer.ondataavailable = ({ data }) => {
+        if (!data.size || failed) return
+        bytes += data.size
+        if (!sink) {
+          chunks.push(data)
+          return
+        }
+        backlog += data.size
+        writes = writes
+          .then(async () => {
+            if (failed) return
+            await sink.write(data)
+            backlog -= data.size
+          })
+          .catch(() => {
+            failed = true
+            if (recorder.current === writer) stop()
+          })
+        if (backlog > 32 * 1024 * 1024 && recorder.current === writer) {
+          stop()
+          notify('Recording stopped because the drive is too slow.')
+        }
+      }
+      writer.onerror = () => {
         if (recorder.current === writer) stop()
-        save(new Blob(chunks, { type: writer.mimeType || chunks[0]?.type }), 'Recording')
+        notify('Recording interrupted. Check your storage.')
+      }
+      writer.onstop = async () => {
+        if (recorder.current === writer) stop()
+        if (!sink)
+          return save(
+            new Blob(chunks, { type: writer.mimeType || chunks[0]?.type || mimeType }),
+            audioOnly ? 'Audio' : 'Recording',
+          )
+        await writes
+        try {
+          if (failed || !bytes) {
+            await sink.abort()
+            notify('No recording saved. Check free disk space.')
+          } else {
+            await sink.close()
+            notify('Recording saved directly to disk')
+          }
+        } catch {
+          notify('Could not finish saving. Check disk space.')
+        }
       }
       writer.start(1000)
       recorder.current = writer
+      timer.current = { start: performance.now(), elapsed: 0 }
       setSeconds(0)
       setRecording(true)
+    } catch (error) {
+      await sink?.abort().catch(() => {})
+      if (error.name !== 'AbortError')
+        notify('Could not start recording. Check browser and storage permissions.')
+    } finally {
+      pending.current = false
+    }
+  }
+
+  async function rename(file) {
+    const base = window.prompt('Capture name', (file.label || file.name).replace(/\.[^.]+$/, ''))
+    if (!base?.trim()) return
+    const label =
+      base
+        .trim()
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g, '-')
+        .slice(0, 90) + file.name.slice(file.name.lastIndexOf('.'))
+    const updated = { ...file, label }
+    try {
+      await set(file.name, updated, storage)
+      setItems((list) => list.map((item) => (item.name === file.name ? updated : item)))
     } catch {
-      notify('Could not start recording. Try a current Chrome or Safari browser.')
+      notify('Unable to rename this capture.')
     }
   }
 
@@ -113,10 +216,10 @@ export function useCaptures(notify) {
       notify('Unable to remove this capture.')
     }
   }
-  return { items, recording, seconds, snapshot, record, stop, remove }
+  return { items, recording, seconds, paused, pause, rename, save, snapshot, record, stop, remove }
 }
 
-function Capture({ file, remove, open }) {
+function Capture({ file, remove, rename, open }) {
   const [url, setUrl] = useState()
   useEffect(() => {
     const u = URL.createObjectURL(file.blob)
@@ -132,16 +235,20 @@ function Capture({ file, remove, open }) {
           <img src={url} alt="Open snapshot" />
         </button>
       ) : (
-        <video controls src={url} playsInline preload="metadata" />
+        <video controls aria-label={file.kind} src={url} playsInline preload="metadata" />
       )}
       <div className="capture-info">
         <Icon size={18} />
         <div>
-          <b>{file.kind}</b>
+          <b>{file.label || file.kind}</b>
+          <small>{(file.blob.size / 1048576).toFixed(2)} MB</small>
           <small>
             {new Date(file.time).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
           </small>
         </div>
+        <button className="icon" title="Rename" onClick={() => rename(file)}>
+          <Pencil />
+        </button>
         <button className="icon" title="Download" onClick={() => download(file)}>
           <Download />
         </button>
@@ -153,7 +260,7 @@ function Capture({ file, remove, open }) {
   )
 }
 
-export function Library({ items, remove, open }) {
+export function Library({ items, remove, rename, open }) {
   if (!items.length)
     return (
       <div className="empty card">
@@ -169,7 +276,7 @@ export function Library({ items, remove, open }) {
   return (
     <div className="gallery">
       {items.map((file) => (
-        <Capture key={file.name} file={file} open={open} remove={remove} />
+        <Capture key={file.name} file={file} open={open} remove={remove} rename={rename} />
       ))}
     </div>
   )

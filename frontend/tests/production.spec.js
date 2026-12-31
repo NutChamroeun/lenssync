@@ -97,8 +97,8 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
         }
       }
       draw()
-      window.timer = setInterval(draw, 33)
-      const stream = canvas.captureStream(30)
+      window.timer = setInterval(draw, 16)
+      const stream = canvas.captureStream(60)
       const mic = await acquire({ audio: true })
       stream.addTrack(mic.getAudioTracks()[0])
       return stream
@@ -111,6 +111,9 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
   await expect(page.getByText('Phone connected')).toBeVisible()
   await expect(phone.getByText('Test studio')).toBeVisible()
   await expect(page.getByText('Switch lens')).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Desktop control panel' })).toBeVisible()
+  await expect(page.getByText('720p / 60 FPS')).toBeVisible()
+  await expect(page.getByText('Frames sent to PC')).toBeVisible()
   const delays = await page.locator('.monitor video').evaluate(
     (video) =>
       new Promise((resolve) => {
@@ -144,6 +147,7 @@ test('timestamped synthetic video and audio traverse WebRTC and the desktop brid
   await expect(page).toHaveURL(/\/studio$/)
   await page.getByText('Start virtual camera').click()
   await expect.poll(() => page.evaluate(() => window.framesRead)).toBeGreaterThan(2)
+  await expect.poll(() => page.locator('.output-readout strong').last().textContent()).not.toBe('0 FPS')
   await page.getByLabel('Virtual audio cable').selectOption('test')
   await page.getByText('Enable microphone').click()
   await expect.poll(() => page.evaluate(() => window.audioBlocks)).toBeGreaterThan(3)

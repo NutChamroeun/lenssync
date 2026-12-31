@@ -22,7 +22,7 @@ static HRESULT Next(IMFMediaEventGenerator* generator, MediaEventType expected, 
     return E_FAIL;
 }
 
-static HRESULT Capture(bool nv12) {
+static HRESULT Capture(bool nv12, UINT32 fps) {
     CLSID id{};
     CHECK_HR(CLSIDFromString(L"{761E0D51-B679-4563-85AD-A639C04C29D2}", &id));
     wil::com_ptr_nothrow<IMFActivate> activation;
@@ -43,7 +43,12 @@ static HRESULT Capture(bool nv12) {
     wil::com_ptr_nothrow<IMFMediaTypeHandler> handler;
     wil::com_ptr_nothrow<IMFMediaType> type;
     CHECK_HR(descriptor->GetMediaTypeHandler(&handler));
-    CHECK_HR(handler->GetMediaTypeByIndex(nv12 ? 1 : 0, &type));
+    CHECK_HR(handler->GetMediaTypeByIndex((fps == 60 ? 0 : 2) + (nv12 ? 1 : 0), &type));
+    UINT32 numerator = 0, denominator = 0;
+    DWORD count = 0;
+    CHECK_HR(handler->GetMediaTypeCount(&count));
+    CHECK_HR(MFGetAttributeRatio(type.get(), MF_MT_FRAME_RATE, &numerator, &denominator));
+    CHECK_HR(count == 4 && numerator == fps && denominator == 1 ? S_OK : E_FAIL);
     CHECK_HR(handler->SetCurrentMediaType(type.get()));
     PROPVARIANT position{};
     CHECK_HR(source->Start(presentation.get(), nullptr, &position));
@@ -56,6 +61,9 @@ static HRESULT Capture(bool nv12) {
     CHECK_HR(Next(stream.get(), MEMediaSample, &item));
     wil::com_ptr_nothrow<IMFSample> sample;
     CHECK_HR(item->QueryInterface(IID_PPV_ARGS(&sample)));
+    LONGLONG duration = 0;
+    CHECK_HR(sample->GetSampleDuration(&duration));
+    CHECK_HR(duration == (10000000LL + fps / 2) / fps ? S_OK : E_FAIL);
     wil::com_ptr_nothrow<IMFMediaBuffer> buffer;
     CHECK_HR(sample->GetBufferByIndex(0, &buffer));
     BYTE* data;
@@ -114,7 +122,7 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     CHECK_HR(MFStartup(MF_VERSION));
     const int result = argc==3 && std::wcscmp(argv[1],L"--device")==0
-        ? Registration(argv[2]) : (FAILED(Capture(argc > 1)) ? 1 : 0);
+        ? Registration(argv[2]) : (FAILED(Capture(argc > 1 && std::wcscmp(argv[1], L"NV12") == 0, argc > 2 && std::wcscmp(argv[2], L"30") == 0 ? 30 : 60)) ? 1 : 0);
     MFShutdown();
     CoUninitialize();
     return result;
