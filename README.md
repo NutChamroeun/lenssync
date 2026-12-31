@@ -1,5 +1,7 @@
 # LensSync
 
+See [the portable web release](PROGRESS.md) for Windows browser launchers, multi-camera recording, diagnostics and the combined JAR build.
+
 **Your phone. Your webcam. Anywhere.**
 
 ![LensSync visual identity](branding/preview.png)
@@ -16,7 +18,7 @@
 - [Google Meet](docs/GOOGLE_MEET_SETUP.md) · [Zoom](docs/ZOOM_SETUP.md)
 - [Build from source](docs/BUILD_FROM_SOURCE.md) · [Signing and costs](docs/DRIVER_SIGNING.md) · [Test scope](docs/TESTING.md) · [Device troubleshooting](docs/TROUBLESHOOTING.md)
 
-Windows 11 x64 builds are **unsigned development builds**. The virtual camera uses Media Foundation at 720p30. Microphone output requires an independently installed signed virtual cable. Use its recording endpoint or rename it in Windows. Meeting apps and physical handsets still require device testing. Browser-only mode requires neither native installation nor OBS.
+Windows 11 x64 builds are **unsigned development builds**. The virtual camera uses Media Foundation at 720p with 30 and 60 FPS modes. Microphone output requires an independently installed signed virtual cable. Use its recording endpoint or rename it in Windows. Meeting apps and physical handsets still require device testing. Browser-only mode requires neither native installation nor OBS.
 
 ## Choose a setup
 
@@ -66,3 +68,11 @@ python3 scripts/check-deployments.py
 ```
 
 For container builds and HTTP and WebSocket probes, follow [local container verification](RENDER_DEPLOYMENT.md#local-container-verification). [Troubleshooting](TROUBLESHOOTING.md) covers common connection and hosting failures. [Branding](BRANDING.md) contains the naming conventions, SVG assets and optional source migration utility.
+
+### Windows Desktop 1.6
+
+The desktop studio brings the Windows outputs, connected-phone camera settings, and status into a dedicated control panel beside the live preview. The phone requests 60 FPS by default; choose 720p/60 FPS for a good balance of smooth movement and bandwidth, or 30 FPS when the connection is limited.
+
+The virtual camera advertises 1280 × 720 at both 30 and 60 FPS (RGB32 and NV12). The desktop bridge accepts up to 60 unique incoming frames per second and drops excess frames instead of queuing them. Its **Frames sent to PC** counter measures acknowledged frames, not the frame rate negotiated by Google Meet. Actual capture and delivery rates depend on the phone, browser, connection, CPU and meeting app. A client may request 30 FPS even when LensSync supports 60 FPS. No third-party camera software is required; microphone routing through a virtual audio cable is optional.
+
+For normal pairing, choose **Show phone QR code** in the desktop launcher. Advanced website settings require a compatible LensSync signaling backend, not just a static hosted webpage.

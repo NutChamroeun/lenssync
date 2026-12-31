@@ -23,6 +23,10 @@ Eleven production browser tests passed using simulated inputs. A separate local 
 
 In one run of `tests/production.spec.js` on a Linux cloud computer with the production bundle, the median delay was **54 ms**, p95 **78 ms**, maximum **107 ms**. A second 90-frame run while a separate browser exercised layouts on the same machine measured **127 ms median, 196 ms p95 and 217 ms maximum**. A third run measured **91 ms median, 174 ms p95 and 246 ms maximum**. A further run after the studio navigation fix measured **83 ms median, 128 ms p95 and 182 ms maximum**. Two runs exceeded 150 ms at p95. A canvas stamped 24 low-order milliseconds of the system clock into 640 × 360 frames at a requested 30 FPS. A receiving browser used requestVideoFrameCallback and decoded the timestamp. The test discarded 10 warm-up frames and measured 90. Both contexts shared a clock, and signaling used local Spring with STUN disabled. This measures synthetic frame creation to browser presentation callback on one machine. It excludes sensor capture, Wi-Fi, the Windows virtual outputs and meeting software. The physical LAN target below 150 ms remains unverified.
 
+## Desktop 1.6 source update
+
+The Linux cloud check passed nine Node tests (including frame cadence for 24, 30, 60, 90 and 120 FPS sources), six Spring tests, nine combined production/studio browser tests and the native portable RGB32/NV12 conversion test. The Windows integration probe was extended to test all four format/rate combinations and negotiated sample durations. The revised Media Foundation DLL and WPF installer still require a Windows build and device test. The browser tests simulate WebView2 and do not verify physical camera throughput or Google Meet.
+
 ## Physical acceptance still required
 
 - Pair current Android Chrome and iPhone Safari over HTTPS in portrait and landscape. Check real QR autofocus, denial, switching lenses, flashlight, wake lock, low power, rotation and return from screen lock. Verify no microphone indicator before consent.

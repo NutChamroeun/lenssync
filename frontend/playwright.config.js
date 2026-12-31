@@ -8,7 +8,11 @@ export default defineConfig({
     baseURL: process.env.LENSSYNC_TEST_URL || 'http://localhost:5173',
     launchOptions: {
       executablePath: process.env.LENSSYNC_CHROMIUM || undefined,
-      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+      args: [
+        '--allow-loopback-in-peer-connection',
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+      ],
     },
   },
 })

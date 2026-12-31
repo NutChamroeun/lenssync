@@ -47,6 +47,7 @@ private:
     FrameGenerator _generator;
     wil::com_ptr_nothrow<IUnknown> _manager;
     GUID _format;
+    MFTIME _duration = 166667;
     wil::com_ptr_nothrow<IMFStreamDescriptor> _descriptor;
     wil::com_ptr_nothrow<IMFMediaEventQueue> _queue;
     wil::com_ptr_nothrow<IMFMediaSource> _source;

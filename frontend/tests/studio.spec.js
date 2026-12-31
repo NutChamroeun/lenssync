@@ -187,3 +187,96 @@ test('desktop quick pairing presents a readable HTTPS QR without the private hos
   await expect(page.getByText('Back to setup')).toBeVisible()
   expect(await page.evaluate(() => window.messages)).toContain('endQuick')
 })
+
+test('two independent phones, live diagnostics, clean output and a paused mix recording', async ({
+  page,
+  browser,
+}) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  async function pair() {
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    await phone.goto(await readQR(page))
+    await phone.getByText('Start camera').click()
+    return phone
+  }
+  const phone1 = await pair()
+  await expect(page.getByText('Phone connected')).toBeVisible()
+  await page.getByText('Clean output', { exact: true }).click()
+  await expect(page.locator('.controls')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await page.getByText('Connection details').click()
+  await expect(page.locator('.metrics[open] section')).toContainText('Mbps')
+  await page.getByText('Add camera').click()
+  const phone2 = await pair()
+  await expect(page.getByText('Phone connected')).toHaveCount(2)
+  await expect
+    .poll(() => page.locator('.mix-source video').evaluate((v) => v.videoWidth))
+    .toBeGreaterThan(0)
+  await page.getByLabel('Layout').selectOption('Inset')
+  await page.getByLabel('Sound').selectOption('0')
+  await page.getByText('Record mix').click()
+  await expect(page.locator('.counter')).not.toHaveText('00:00:00')
+  await page.getByText('Pause recording').click()
+  await page.getByText('Resume recording').click()
+  await page.getByText('Stop mix').click()
+  await expect.poll(() => page.locator('article video').evaluate((v) => v.videoWidth)).toBe(1280)
+  await phone2.getByText('Stop camera').click()
+  await expect(page.getByText('Phone connected')).toHaveCount(1)
+  await page.getByTitle('Remove camera').click()
+  await page.getByTitle('Take snapshot').click()
+  await expect(page.locator('article')).toHaveCount(2)
+  await phone1.getByText('Stop camera').click()
+  await expect(page.getByText('Session ended')).toBeVisible()
+  await phone1.close()
+  await phone2.close()
+  expect(errors).toEqual([])
+})
+
+test('direct recording writes incremental chunks, audio-only capture and rename persist', async ({
+  page,
+  browser,
+}) => {
+  await page.addInitScript(() => {
+    window.showSaveFilePicker = async () => {
+      window.parts = []
+      return {
+        createWritable: async () => ({
+          write: async (chunk) => window.parts.push(chunk),
+          close: async () => {
+            window.finished = true
+          },
+          abort: async () => {
+            window.aborted = true
+          },
+        }),
+      }
+    }
+  })
+  await page.goto('/')
+  const phone = await browser.newPage()
+  await phone.goto(await readQR(page))
+  await phone.getByRole('checkbox').check()
+  await phone.getByText('Start camera').click()
+  await page.getByText('Record to disk').click()
+  await expect.poll(() => page.evaluate(() => window.parts.length)).toBeGreaterThan(0)
+  await page.getByTitle('Stop recording').click()
+  await expect.poll(() => page.evaluate(() => window.finished)).toBe(true)
+  expect(await page.evaluate(() => window.parts[0].size)).toBeGreaterThan(0)
+  await expect(page.locator('article')).toHaveCount(0)
+  await page.getByText('Record audio', { exact: true }).click()
+  await expect(page.locator('.counter')).toHaveText('00:00:01')
+  await page.getByTitle('Stop recording').click()
+  await expect(page.locator('article b')).toHaveText('Audio')
+  page.once('dialog', (d) => d.accept('Voice note'))
+  await page.getByTitle('Rename').click()
+  await expect(page.locator('article b')).toHaveText(/^Voice note\.(webm|mp4)$/)
+  await page.getByText('Image adjustments').click()
+  await page.getByRole('button', { name: 'Whiteboard' }).click()
+  await expect(page.locator('.monitor video')).toHaveCSS('filter', /contrast/)
+  await phone.getByText('Stop camera').click()
+  await page.goto('/library')
+  await expect(page.locator('article b')).toHaveText(/^Voice note\.(webm|mp4)$/)
+  await phone.close()
+})

@@ -20,8 +20,8 @@ import { Link } from './link.js'
 import { constraints, formatStats, useAwake, useDevices } from './media.js'
 import { clock } from './captures.jsx'
 
-const formats = [480, 720, 1080, 2160]
-const rates = [30, 60]
+const formats = [480, 720, 1080, 1440, 2160]
+const rates = [24, 30, 60, 120]
 
 function Format({ quality, fps, change }) {
   return (
@@ -53,12 +53,13 @@ function Format({ quality, fps, change }) {
 export default function CameraPage({ ticket, turn, notify, cancel, scanned }) {
   const [state, setState] = useState({ phase: 'idle' })
   const [side, setSide] = useState('environment')
+  const [voice, setVoice] = useState(true)
   const [mic, setMic] = useState(false)
   const [source, setSource] = useState('')
   const [muted, setMuted] = useState(false)
   const [paused, setPaused] = useState(false)
-  const [quality, setQuality] = useState(720)
-  const [fps, setFps] = useState(30)
+  const [quality, setQuality] = useState(1080)
+  const [fps, setFps] = useState(60)
   const [low, setLow] = useState(false)
   const [stream, setStream] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -139,8 +140,9 @@ export default function CameraPage({ ticket, turn, notify, cancel, scanned }) {
         focus: caps.focusMode?.includes('continuous'),
         zoom: caps.zoom,
         level: zoom,
-        quality,
-        fps,
+        quality: low ? 480 : quality,
+        fps: low ? 15 : fps,
+        low,
       })
     connection.onOpen = send
     send()
@@ -201,7 +203,12 @@ export default function CameraPage({ ticket, turn, notify, cancel, scanned }) {
     try {
       const media = await navigator.mediaDevices.getUserMedia({
         video: constraints(side, quality, fps, low),
-        audio: mic && (source ? { deviceId: { exact: source } } : true),
+        audio: mic && {
+          ...(source ? { deviceId: { exact: source } } : {}),
+          noiseSuppression: { ideal: voice },
+          echoCancellation: { ideal: voice },
+          autoGainControl: { ideal: voice },
+        },
       })
       if (current !== request.current) return media.getTracks().forEach((t) => t.stop())
       setStream(media)
@@ -458,6 +465,18 @@ export default function CameraPage({ ticket, turn, notify, cancel, scanned }) {
               Share microphone
               <input type="checkbox" checked={mic} onChange={(e) => setMic(e.target.checked)} />
             </label>
+            {mic && (
+              <label>
+                Microphone processing
+                <select
+                  value={voice ? 'voice' : 'raw'}
+                  onChange={(e) => setVoice(e.target.value === 'voice')}
+                >
+                  <option value="voice">Speech · reduce noise and echo</option>
+                  <option value="raw">Original · request no processing</option>
+                </select>
+              </label>
+            )}
             {mic && (
               <label>
                 Microphone

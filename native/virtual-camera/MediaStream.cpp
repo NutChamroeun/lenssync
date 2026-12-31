@@ -19,42 +19,26 @@ HRESULT MediaStream::Initialize(IMFMediaSource* source, int index)
 
     RETURN_IF_FAILED(MFCreateEventQueue(&_queue));
 
-    // set 1 here to force RGB32 only
-    auto types = wil::make_unique_cotaskmem_array<wil::com_ptr_nothrow<IMFMediaType>>(2);
-
-#define NUM_IMAGE_COLS 1280
-#define NUM_IMAGE_ROWS 720
-
-    wil::com_ptr_nothrow<IMFMediaType> rgbType;
-    RETURN_IF_FAILED(MFCreateMediaType(&rgbType));
-    rgbType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    rgbType->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-    MFSetAttributeSize(rgbType.get(), MF_MT_FRAME_SIZE, NUM_IMAGE_COLS, NUM_IMAGE_ROWS);
-    rgbType->SetUINT32(MF_MT_DEFAULT_STRIDE, NUM_IMAGE_COLS * 4);
-    rgbType->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-    rgbType->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
-    MFSetAttributeRatio(rgbType.get(), MF_MT_FRAME_RATE, 30, 1);
-    auto bitrate = (uint32_t)(NUM_IMAGE_COLS * NUM_IMAGE_ROWS * 4 * 8 * 30);
-    rgbType->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
-    MFSetAttributeRatio(rgbType.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
-    types[0] = rgbType.detach();
-
-    if (types.size() > 1)
+    // Preserve the legacy 30 FPS modes and advertise native 60 FPS modes.
+    // Put 60 FPS first so clients without a preference can select it.
+    auto types = wil::make_unique_cotaskmem_array<wil::com_ptr_nothrow<IMFMediaType>>(4);
+    constexpr UINT32 width = 1280, height = 720;
+    for (UINT32 i = 0; i < 4; ++i)
     {
-        wil::com_ptr_nothrow<IMFMediaType> nv12Type;
-        RETURN_IF_FAILED(MFCreateMediaType(&nv12Type));
-        nv12Type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        nv12Type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
-        nv12Type->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-        nv12Type->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
-        MFSetAttributeSize(nv12Type.get(), MF_MT_FRAME_SIZE, NUM_IMAGE_COLS, NUM_IMAGE_ROWS);
-        nv12Type->SetUINT32(MF_MT_DEFAULT_STRIDE, NUM_IMAGE_COLS);
-        MFSetAttributeRatio(nv12Type.get(), MF_MT_FRAME_RATE, 30, 1);
-        // frame size * pixel bit size * framerate
-        bitrate = (uint32_t)(NUM_IMAGE_COLS * 1.5 * NUM_IMAGE_ROWS * 8 * 30);
-        nv12Type->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
-        MFSetAttributeRatio(nv12Type.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
-        types[1] = nv12Type.detach();
+        const bool nv12 = (i % 2) != 0;
+        const UINT32 fps = i < 2 ? 60 : 30;
+        wil::com_ptr_nothrow<IMFMediaType> type;
+        RETURN_IF_FAILED(MFCreateMediaType(&type));
+        RETURN_IF_FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
+        RETURN_IF_FAILED(type->SetGUID(MF_MT_SUBTYPE, nv12 ? MFVideoFormat_NV12 : MFVideoFormat_RGB32));
+        RETURN_IF_FAILED(MFSetAttributeSize(type.get(), MF_MT_FRAME_SIZE, width, height));
+        RETURN_IF_FAILED(type->SetUINT32(MF_MT_DEFAULT_STRIDE, width * (nv12 ? 1 : 4)));
+        RETURN_IF_FAILED(type->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive));
+        RETURN_IF_FAILED(type->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE));
+        RETURN_IF_FAILED(MFSetAttributeRatio(type.get(), MF_MT_FRAME_RATE, fps, 1));
+        RETURN_IF_FAILED(type->SetUINT32(MF_MT_AVG_BITRATE, width * height * (nv12 ? 12 : 32) * fps));
+        RETURN_IF_FAILED(MFSetAttributeRatio(type.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1));
+        types[i] = type.detach();
     }
 
     RETURN_IF_FAILED_MSG(MFCreateStreamDescriptor(_index, (DWORD)types.size(), types.get(), &_descriptor), "MFCreateStreamDescriptor failed");
@@ -73,6 +57,11 @@ HRESULT MediaStream::Start(IMFMediaType* type)
     if (type)
     {
         RETURN_IF_FAILED(type->GetGUID(MF_MT_SUBTYPE, &_format));
+        UINT32 numerator = 0, denominator = 0;
+        RETURN_IF_FAILED(MFGetAttributeRatio(type, MF_MT_FRAME_RATE, &numerator, &denominator));
+        RETURN_HR_IF(MF_E_INVALIDMEDIATYPE, denominator != 1 || (numerator != 30 && numerator != 60));
+        _duration = (10000000LL + numerator / 2) / numerator;
+        _generator.ResetClock();
     }
 
     if (type) RETURN_IF_FAILED(_allocator->InitializeSampleAllocator(5, type));
@@ -196,9 +185,9 @@ STDMETHODIMP MediaStream::RequestSample(IUnknown* pToken)
 
     wil::com_ptr_nothrow<IMFSample> sample;
     RETURN_IF_FAILED(_allocator->AllocateSample(&sample));
-    RETURN_IF_FAILED(_generator.Fill(sample.get(), _format));
+    RETURN_IF_FAILED(_generator.Fill(sample.get(), _format, _duration));
     RETURN_IF_FAILED(sample->SetSampleTime(MFGetSystemTime()));
-    RETURN_IF_FAILED(sample->SetSampleDuration(333333));
+    RETURN_IF_FAILED(sample->SetSampleDuration(_duration));
 
     if (pToken)
     {

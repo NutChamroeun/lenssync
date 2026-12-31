@@ -39,10 +39,19 @@ bool FrameGenerator::ReadFrame() {
     return pipe && Transfer(false, &request, 1) && Transfer(true, pixels.data(), DWORD(pixels.size()));
 }
 
-HRESULT FrameGenerator::Fill(IMFSample* sample, REFGUID format) {
-    auto now = MFGetSystemTime();
-    if (now < next && next - now <= 333333) Sleep(DWORD((next - now) / 10000));
-    next = MFGetSystemTime() + 333333;
+HRESULT FrameGenerator::Fill(IMFSample* sample, REFGUID format, MFTIME duration) {
+    const auto now = MFGetSystemTime();
+    if (now < next && next - now <= duration) {
+        LARGE_INTEGER delay{};
+        delay.QuadPart = now - next;
+        if (timer && SetWaitableTimer(timer.get(), &delay, 0, nullptr, nullptr, FALSE))
+            WaitForSingleObject(timer.get(), INFINITE);
+        else
+            Sleep(DWORD((next - now + 9999) / 10000));
+    }
+    const auto paced = MFGetSystemTime();
+    // Maintain the cadence rather than accumulating conversion/IO time.
+    next = next && paced - next < duration ? next + duration : paced + duration;
     if (!ReadFrame()) {
         pipe.reset();
         SecureZeroMemory(pixels.data(), pixels.size());
