@@ -44,7 +44,8 @@ static HRESULT Capture(bool nv12, UINT32 fps) {
     wil::com_ptr_nothrow<IMFMediaType> type;
     CHECK_HR(descriptor->GetMediaTypeHandler(&handler));
     CHECK_HR(handler->GetMediaTypeByIndex((fps == 60 ? 0 : 2) + (nv12 ? 1 : 0), &type));
-    UINT32 numerator = 0, denominator = 0, count = 0;
+    UINT32 numerator = 0, denominator = 0;
+    DWORD count = 0;
     CHECK_HR(handler->GetMediaTypeCount(&count));
     CHECK_HR(MFGetAttributeRatio(type.get(), MF_MT_FRAME_RATE, &numerator, &denominator));
     CHECK_HR(count == 4 && numerator == fps && denominator == 1 ? S_OK : E_FAIL);
